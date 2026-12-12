@@ -4,3 +4,4 @@ experiments/psi4-smoke/runs/
 __pycache__/
 *.py[cod]
 /timer.dat
+.env
