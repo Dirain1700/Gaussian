@@ -1,8 +1,65 @@
 # Gaussian計算アプリ
 
 Goサーバーとstrict TypeScript／Webpackのブラウザー画面を予定している。
-現在は[Psi4計算ランナー](runner/README.md)と実験用プログラムを実装済み。
-アプリ本体のサーバーやDBスキーマはまだ実装していない。
+現在はGoのGJF入力検査・ブラウザー受付、[Psi4計算ランナー](runner/README.md)、実験用プログラムを実装済み。
+登録したジョブは待機状態で保存する。ワーカーによる自動実行はまだ行わない。
+
+## ブラウザーからGJFを登録する
+
+専用のPostgreSQLを用意する（新規のローカル環境は下のPostgreSQL節を参照）。
+`DATABASE_URL`はシェルまたはサービスに設定する。例のパスワード・ポートは使用するDBに合わせ、
+URIの予約文字を含む資格情報はパーセントエンコードする。
+
+```sh
+export DATABASE_URL='postgresql://gaussian:YOUR_PASSWORD@127.0.0.1:5432/gaussian?sslmode=disable'
+go run ./cmd/gaussianweb migrate
+go run ./cmd/gaussianweb serve
+```
+
+[ローカル受付画面](http://127.0.0.1:8080/)でGJFを選び、「入力を検証」で下書きを作る。
+検証エラーの場合は表示された行を手元で直して再選択する。成功したら要求値と実効条件を確認し、
+実行時間上限を指定して「この条件で登録」を押す。ジョブIDの表示で受付完了。JavaScriptは不要。
+
+`serve`は既定でループバックのみ。下書きのURLは再読込・サーバー再起動後も有効。
+`-listen`、`-draft-ttl`（既定24h）、`-max-upload-bytes`（既定1MiB）で変更できる。
+未登録の期限切れ原本は定期回収する（期限切れは410、回収後は404）。登録した原本は回収しない。
+認証・TLSは内蔵しないので、リモートから使う場合は設計どおりアクセスを限定する。
+DDLは`migrate`だけが実行する。権限を分ける環境では、専用DBのDDLロールでマイグレーション後、
+実行ロールに接続・スキーマUSAGE、`gaussian_drafts`のSELECT/INSERT/UPDATE/DELETE、
+`gaussian_jobs`・`gaussian_submissions`のSELECT/INSERTを許可する。
+
+JSON APIで検証する例：
+
+```sh
+curl -F engine=psi4 -F file=@input.gjf http://127.0.0.1:8080/api/v1/drafts
+```
+
+成功時は201と下書きURL（Location）。登録は別の `POST /api/v1/jobs` にJSONで
+`draft_id`、`revision`、`conditions_version`、`effective_resources`、`time_limit_hours`、
+UUIDの`idempotency_key`を送る。再送時は同じ内容・キーを使う。
+登録後は `GET /api/v1/jobs/{id}` で照会できる。
+
+## GJF入力の検査（Go）
+
+`go run ./cmd/gaussianweb inspect-gjf input.gjf` で入力を検査する。標準入力から読む場合は次のとおり。
+
+```sh
+go run ./cmd/gaussianweb inspect-gjf - <<'GJF'
+# Opt B3LYP/6-31G(d)
+
+Hydrogen
+
+0 1
+H 0 0 0
+H 0 0 0.74
+GJF
+```
+
+成功時は標準出力に確認用JSONを返す。ジョブ登録や計算は行わない。対応範囲は中性一重項のC/H、
+Cartesian座標（Å）、B3LYP/6-31G(d)の6D、Optまたは単一点。手法・基底は明示が必要。
+`Geom=Connectivity`の接続表は1始まりの原子番号で保存するが、最適化の拘束には変換しない。
+`%chk`はラベル、`%mem`・`%nprocshared`は要求値として表示するだけで、ファイルや資源を割り当てない。
+Freq・Scan・5D・外部ファイル参照などの未対応指定は非ゼロ終了とし、別条件に置換しない。
 
 ## 開発チェック
 
@@ -39,7 +96,7 @@ Goの整形は**gofmtだけ**に統一する。[VS Code設定](.vscode/settings.
 参考：[golangci-lintのgofmt設定](https://golangci-lint.run/docs/formatters/configuration/#gofmt)。
 
 Goのチェックは、Git管理対象と未追跡・非ignoreのGoソースから所属モジュールを探して実行する。
-現在は[実験比較プログラム](experiments/orca-smoke/compare/go.mod)を検査し、本体用モジュールの追加後はそちらも対象になる。
+[本体](go.mod)と[実験比較プログラム](experiments/orca-smoke/compare/go.mod)は別モジュールとして検査する。
 
 Prettierは4スペース・ダブルクォート・120桁を基本とし、YAMLだけ2スペースにする。
 [除外設定](.prettierignore)で実験・ランナー・実行データ・元入力や参照結果を一括整形から保護する。
@@ -117,7 +174,7 @@ docker compose exec -T postgres psql -U gaussian -d gaussian -c 'SELECT version(
 
 分離した一時Composeプロジェクトで、18.7の起動、TCPパスワード接続、
 ヘルスチェック、ループバックへのポート割当、18用データディレクトリー、
-コンテナー再作成後のデータ保持を確認済み。アプリ本体との接続・スキーマは未検証。
+コンテナー再作成後のデータ保持を確認済み。ブラウザー受付も分離した18.7で、原本保存・再起動後の下書き取得・並行登録を確認済み。
 
 イメージ取得時に`docker-credential-desktop.exe`が見つからない場合は、
 Docker CLIが参照する認証ヘルパー設定と実行環境が一致していない。

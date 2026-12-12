@@ -1,0 +1,41 @@
+{{define "head"}}<!doctype html>
+<html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{{.}} | Gaussian 計算</title>
+<style>
+body{font:1rem/1.6 system-ui,sans-serif;background:#f5f7f8;color:#152b34;margin:0}main{background:white;max-width:46rem;margin:2rem auto;padding:clamp(1rem,4vw,2.5rem);border-top:4px solid #216a68;overflow-wrap:anywhere}h1{font-size:1.6rem}label{display:block;font-weight:600;margin-top:1rem}button,select,input{font:inherit;max-width:100%;box-sizing:border-box}button{margin-top:1rem;background:#185f60;color:white;border:0;border-radius:.3rem;padding:.65rem 1rem;cursor:pointer}dt{font-weight:600}dd{margin:0 0 .6rem}a{color:#185f60}
+</style><main>{{end}}
+{{define "upload"}}{{template "head" "新しい計算"}}<h1>新しい計算</h1>
+<form action="/drafts" method="post" enctype="multipart/form-data">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<label for="file">Gaussian入力（.gjf）</label>
+<input id="file" name="file" type="file" accept=".gjf" required aria-describedby="limit">
+<p id="limit">UTF-8のファイルを1件選択してください。上限：{{.MaxBytes}} バイト。</p>
+<label for="engine">計算エンジン</label><select id="engine" name="engine"><option value="psi4">Psi4 1.11</option></select>
+<br><button>入力を検証</button></form></main></html>{{end}}
+{{define "draft"}}{{template "head" "入力内容の確認"}}<h1>入力内容の確認</h1>
+{{with .Draft}}<dl>
+<dt>元ファイル</dt><dd>{{.Original.Name}}（{{.Original.Size}} バイト）</dd>
+<dt>タイトル</dt><dd>{{.Input.Title}}</dd>
+<dt>計算条件</dt><dd>{{.Input.Stage}} · {{.Input.Method}} / {{.Input.Basis}} · {{.Input.Angular}} · {{.Engine}} {{.Version}}</dd>
+<dt>分子</dt><dd>{{len .Input.Atoms}} 原子（{{range .Input.Atoms}}{{.Element}} {{end}}）／電荷 {{.Input.Charge}}／多重度 {{.Input.Multiplicity}}／座標 Å</dd>
+<dt>入力で要求した資源</dt><dd>CPU：{{with .Input.Link0.Processors}}{{.}}{{else}}指定なし{{end}}、メモリ：{{with .Input.Link0.Memory}}{{.}}{{else}}指定なし{{end}}</dd>
+<dt>適用する資源</dt><dd>CPU {{.Resources.Cores}} コア、ジョブ全体 {{.Resources.MemoryMiB}} MiB、Psi4内部 {{.Resources.InternalMiB}} MiB</dd>
+</dl>{{if .Input.HasConnectivity}}<p>接続表は保存しますが、Gaussianの内座標生成や拘束には使いません。</p>{{end}}
+{{with .Input.Link0.Checkpoint}}<p>%chk は入力ラベルです。このパスから読み書きしません。</p>{{end}}
+<p>計算ログはPsi4形式です。</p>
+{{if .JobID}}<a href="/jobs/{{.JobID}}">登録済みのジョブを表示</a>
+{{else if .CanSubmit}}<p>下書き期限（UTC）：{{.Expires.UTC.Format "2006-01-02 15:04"}}</p>
+<form action="/jobs" method="post">
+<input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="draft_id" value="{{.ID}}">
+<input type="hidden" name="idempotency_key" value="{{$.Key}}"><input type="hidden" name="revision" value="{{.Revision}}">
+<input type="hidden" name="conditions_version" value="{{.Policy}}"><input type="hidden" name="cores" value="{{.Resources.Cores}}">
+<input type="hidden" name="job_memory_mib" value="{{.Resources.MemoryMiB}}"><input type="hidden" name="engine_memory_mib" value="{{.Resources.InternalMiB}}">
+<label for="hours">実行時間上限（時間）</label><input name="time_limit_hours" id="hours" type="number" min="1" max="168" value="{{.Hours}}" required>
+<p>現在は受付のみです。登録しても計算はまだ開始されません。</p><button>この条件で登録</button></form>
+{{else}}<p>条件が更新されました。ファイルを再選択してください。</p>{{end}}{{end}}
+<p><a href="/">別のファイルを選択</a></p></main></html>{{end}}
+{{define "job"}}{{template "head" "受付完了"}}<h1>受付完了</h1>
+<dl><dt>ジョブID</dt><dd>{{.Job.ID}}</dd><dt>状態</dt><dd>{{if eq .Job.State "queued"}}待機中{{else}}{{.Job.State}}{{end}}</dd><dt>登録した実行時間上限</dt><dd>{{.Job.Hours}} 時間</dd></dl>
+<p>入力と条件を保存しました。この画面は閉じられます。</p>
+<a href="/drafts/{{.Job.DraftID}}">登録した入力を確認</a> · <a href="/">新しい計算</a></main></html>{{end}}
+{{define "error"}}{{template "head" "入力・受付エラー"}}<h1>操作を完了できませんでした</h1><p role="alert">{{.Error}}</p><a href="/">ファイルを選択し直す</a></main></html>{{end}}
