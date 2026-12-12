@@ -12,6 +12,7 @@ import (
 	"syscall"
 	"time"
 
+	"gaussian/internal/config"
 	"gaussian/internal/httpui"
 	"gaussian/internal/input"
 	"gaussian/internal/storage"
@@ -22,6 +23,7 @@ func webCommand(name string, args []string) error {
 	addr := flags.String("listen", "127.0.0.1:8080", "HTTP listen address")
 	limit := flags.Int64("max-upload-bytes", input.DefaultMaxBytes, "maximum GJF size in bytes")
 	ttl := flags.Duration("draft-ttl", 24*time.Hour, "unsubmitted draft lifetime")
+	envFile := flags.String("env-file", ".env", "environment file (empty disables file loading)")
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
@@ -30,7 +32,11 @@ func webCommand(name string, args []string) error {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	store, err := storage.Open(ctx, os.Getenv("DATABASE_URL"))
+	databaseURL, err := config.DatabaseURL(*envFile)
+	if err != nil {
+		return err
+	}
+	store, err := storage.Open(ctx, databaseURL)
 	if err != nil {
 		return err
 	}

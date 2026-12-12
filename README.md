@@ -7,14 +7,22 @@ Goサーバーとstrict TypeScript／Webpackのブラウザー画面を予定し
 ## ブラウザーからGJFを登録する
 
 専用のPostgreSQLを用意する（新規のローカル環境は下のPostgreSQL節を参照）。
-`DATABASE_URL`はシェルまたはサービスに設定する。例のパスワード・ポートは使用するDBに合わせ、
-URIの予約文字を含む資格情報はパーセントエンコードする。
+リポジトリールートの`.env.example`を`.env`へコピーしてパスワードを設定する。
+Goの`serve`・`migrate`はカレントディレクトリーの`.env`を自動で読み込む。
+ComposeとGoで`POSTGRES_DB`・`POSTGRES_USER`・`POSTGRES_PASSWORD`・`POSTGRES_PORT`を共有する。
+Goは`POSTGRES_HOST`（既定127.0.0.1）の公開ポートへ接続し、コンテナー内部は5432のままとする。
+パスワード中の`@`・`:`・`/`などはGo側で接続URLへエンコードするため、手動でのURL作成は不要。
 
 ```sh
-export DATABASE_URL='postgresql://gaussian:YOUR_PASSWORD@127.0.0.1:5432/gaussian?sslmode=disable'
 go run ./cmd/gaussianweb migrate
 go run ./cmd/gaussianweb serve
 ```
+
+シェル等に設定済みの環境変数は`.env`より優先し、環境変数へ読み込んだ値を書き戻さない。
+非空の`DATABASE_URL`を指定した場合はそちらを優先する（従来のサービス設定も継続利用可能）。
+`-env-file /path/to/settings.env`で別ファイル、`-env-file=`でファイル読込なしにできる。
+既定の`.env`がない場合も環境変数だけで動くが、明示した別ファイルの読込失敗はエラーにする。
+`POSTGRES_SSLMODE`の既定はローカル用の`disable`。接続先に合わせて変更する。
 
 [ローカル受付画面](http://127.0.0.1:8080/)でGJFを選び、「入力を検証」で下書きを作る。
 検証エラーの場合は表示された行を手元で直して再選択する。成功したら要求値と実効条件を確認し、
@@ -120,6 +128,8 @@ chmod 600 .env
 作成した`.env`の`POSTGRES_PASSWORD`に空でないパスワードを設定する。
 `$`を含む値は、[設定例](.env.example)と同様にシングルクォートで囲む。
 既存サービスが5432ポートを使用する場合は`POSTGRES_PORT`を変更する。
+DB名・初期ユーザーも`POSTGRES_DB`・`POSTGRES_USER`で変更できる。
+GoとComposeで同じ値を使うため、パスワードは設定例どおりシングルクォートで囲む。
 `.env`はGit管理対象外。
 
 ```sh
@@ -129,7 +139,7 @@ docker compose ps
 ```
 
 - ホストからの接続先：`127.0.0.1:5432`（ポート変更時はその値）
-- DB名／初期管理ユーザー：`gaussian`／`gaussian`
+- DB名／初期管理ユーザー：`POSTGRES_DB`／`POSTGRES_USER`（どちらも既定`gaussian`）
 - データ：名前付きボリュームの`/var/lib/postgresql`以下に永続化
 - 外部公開：ループバックアドレスのみ
 

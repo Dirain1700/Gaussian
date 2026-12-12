@@ -3,8 +3,8 @@ services:
     image: postgres:18.7
     restart: unless-stopped
     environment:
-      POSTGRES_DB: gaussian
-      POSTGRES_USER: gaussian
+      POSTGRES_DB: ${POSTGRES_DB:-gaussian}
+      POSTGRES_USER: ${POSTGRES_USER:-gaussian}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env or the environment}
     ports:
       - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
