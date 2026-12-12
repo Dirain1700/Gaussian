@@ -1,0 +1,28 @@
+{
+	"version": "2.0.0",
+	"tasks": [
+		{
+			"label": "ORCA: ethane Opt smoke test (native 5D)",
+			"type": "shell",
+			"command": "bash",
+			"args": [
+				"/home/dirain/proj/www/gaussian/experiments/orca-smoke/run.sh"
+			],
+			"isBackground": false,
+			"problemMatcher": [],
+			"group": "test"
+		},
+		{
+			"label": "ORCA: Gaussian reference comparison (5D limitation)",
+			"type": "shell",
+			"command": "bash",
+			"args": [
+				"/home/dirain/proj/www/gaussian/experiments/orca-smoke/run.sh",
+				"gaussian-closer"
+			],
+			"isBackground": false,
+			"problemMatcher": [],
+			"group": "test"
+		}
+	]
+}
