@@ -1,0 +1,15 @@
+{
+    "editor.formatOnSave": true,
+    "[typescript][javascript][javascriptreact][typescriptreact][json][jsonc][markdown][yaml]": {
+        "editor.defaultFormatter": "esbenp.prettier-vscode"
+    },
+    "[go]": {
+        "editor.defaultFormatter": "golang.go"
+    },
+    "go.formatTool": "gofmt",
+    "go.formatFlags": [],
+    "gopls": { "gofumpt": false },
+    "go.lintTool": "golangci-lint",
+    "go.lintFlags": ["--config=${workspaceFolder}/.golangci.yaml"],
+    "eslint.workingDirectories": [{ "mode": "location" }]
+}

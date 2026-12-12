@@ -1,0 +1,30 @@
+{
+    "name": "gaussian-dev",
+    "private": true,
+    "type": "module",
+    "packageManager": "pnpm@11.24.0",
+    "engines": {
+        "node": ">=24.0.0"
+    },
+    "scripts": {
+        "check": "pnpm lint && pnpm tsc && pnpm format:check && pnpm lint:go && pnpm format:go:check",
+        "lint": "eslint . --max-warnings=0",
+        "lint:fix": "eslint . --fix --max-warnings=0",
+        "tsc": "node scripts/check-types.mjs",
+        "format": "prettier --write .",
+        "format:check": "prettier --check .",
+        "lint:go": "bash scripts/check-go.sh lint",
+        "format:go": "bash scripts/check-go.sh format",
+        "format:go:check": "bash scripts/check-go.sh format-check",
+        "test:go": "bash scripts/check-go.sh test"
+    },
+    "devDependencies": {
+        "@eslint/js": "10.0.1",
+        "eslint": "10.17.0",
+        "eslint-config-prettier": "10.2.0",
+        "globals": "17.15.0",
+        "prettier": "3.10.2",
+        "typescript": "6.0.3",
+        "typescript-eslint": "8.75.0"
+    }
+}

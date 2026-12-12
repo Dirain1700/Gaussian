@@ -92,7 +92,7 @@ func writeJSON(path string, value any) {
 func gaussian(dir string) reference {
 	t := read(filepath.Join(dir, "ET.reference.LOG"))
 	if !strings.Contains(t, "Optimization completed.") || !strings.Contains(t, "Normal termination of Gaussian") {
-		must(fmt.Errorf("Gaussian reference is not a normally completed optimization"))
+		must(fmt.Errorf("gaussian reference is not a normally completed optimization"))
 	}
 	energies := regexp.MustCompile(`SCF Done:\s+E\(RB3LYP\)\s*=\s*(-?\d+\.\d+)`).FindAllStringSubmatch(t, -1)
 	if len(energies) == 0 {

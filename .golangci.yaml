@@ -1,0 +1,20 @@
+version: "2"
+
+linters:
+  # No whitespace/style linters that fight gofmt (wsl, nlreturn, lll, etc.).
+  default: none
+  enable:
+    - errcheck
+    - govet
+    - ineffassign
+    - staticcheck
+    - unused
+
+formatters:
+  # Match VS Code and the CLI. Do not add a second formatting policy here.
+  enable:
+    - gofmt
+  settings:
+    gofmt:
+      # Plain gofmt in both the editor and scripts (no implicit -s rewrite).
+      simplify: false

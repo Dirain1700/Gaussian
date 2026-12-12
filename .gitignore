@@ -5,3 +5,6 @@ __pycache__/
 *.py[cod]
 /timer.dat
 .env
+node_modules/
+**/dist/
+*.tsbuildinfo
