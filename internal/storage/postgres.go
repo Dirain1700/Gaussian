@@ -66,18 +66,18 @@ func (s *Store) Get(ctx context.Context, id string) (jobs.Draft, error) {
 	if jobID == nil && expired {
 		return d, jobs.ErrExpired
 	}
-	d.CanSubmit = jobID == nil && d.Policy == jobs.Policy
+	d.CanSubmit = jobID == nil
 	return d, nil
 }
 func (s *Store) Job(ctx context.Context, id string) (jobs.Receipt, error) {
 	var receipt jobs.Receipt
-	err := s.pool.QueryRow(ctx, `SELECT id::text,draft_id::text,state,created_at,(confirmation->>'time_limit_hours')::int FROM gaussian_jobs WHERE id=$1`, id).Scan(&receipt.ID, &receipt.DraftID, &receipt.State, &receipt.Created, &receipt.Hours)
+	err := s.pool.QueryRow(ctx, `SELECT id::text,draft_id::text,state,created_at,(confirmation->>'time_limit_hours')::int,run_id::text,outcome FROM gaussian_jobs WHERE id=$1`, id).Scan(&receipt.ID, &receipt.DraftID, &receipt.State, &receipt.Created, &receipt.Hours, &receipt.RunID, &receipt.Outcome)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return receipt, jobs.ErrMissing
 	}
 	return receipt, err
 }
-func (s *Store) Submit(ctx context.Context, c jobs.Confirmation) (id string, created bool, err error) {
+func (s *Store) Submit(ctx context.Context, c jobs.Confirmation, policy string, maxHours int) (id string, created bool, err error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return "", false, err
@@ -111,7 +111,7 @@ func (s *Store) Submit(ctx context.Context, c jobs.Confirmation) (id string, cre
 	if !time.Now().Before(expires) {
 		return "", false, jobs.ErrExpired
 	}
-	if d.Policy != jobs.Policy || d.Policy != c.Policy || d.Revision != c.Revision || c.Resources != d.Resources || c.Hours < 1 || c.Hours > jobs.MaxHours {
+	if d.Policy != policy || d.Policy != c.Policy || d.Revision != c.Revision || c.Resources != d.Resources || c.Hours < 1 || c.Hours > maxHours {
 		return "", false, jobs.ErrConflict
 	}
 	raw, err := d.Calculation()

@@ -25,7 +25,7 @@ request.json の例。ハッシュ欄は実ファイルの `sha256sum calculatio
 {"schema_version":1,"job_id":"job-1","run_id":"run-1","stage":"opt","calculation_sha256":"<SHA256>"}
 ```
 
-`stage` は `opt`（最適化）または `single_point`（比較診断）。1段階1プロセス、1スレッド・内部512MiBで動く。ジョブ全体の使用量制限・停止・スケジュールは呼出側の責務。任意のPsi4オプションやPythonコードは受け取らない。
+`stage` は `opt`（最適化）または `single_point`（比較診断）。1段階1プロセスで、単体起動時の既定は1スレッド・内部512MiB。ワーカーは登録値を --threads／--memory-mib で渡し、--check-cgroup-mib 指定時はPsi4起動前にcgroup上限を検査する。ジョブ全体の使用量制限・停止・スケジュールは呼出側の責務。任意のPsi4オプションやPythonコードは受け取らない。
 
 - 入力・条件不一致、または既存出力先は終了コード2。既存結果を上書きしない。
 - 計算失敗は終了コード1。書込可能なら result.json に理由を残す。

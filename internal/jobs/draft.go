@@ -52,10 +52,10 @@ type Draft struct {
 	JobID       *string      `json:"submitted_job_id"`
 }
 
-func NewDraft(name string, raw []byte, parsed *input.Draft, expires time.Time) Draft {
-	return Draft{Revision: 1, Policy: Policy, Expires: expires, Original: Original{name, len(raw), fmt.Sprintf("%x", sha256.Sum256(raw))},
+func NewDraft(name string, raw []byte, parsed *input.Draft, expires time.Time, resources Resources, hours int, policy string) Draft {
+	return Draft{Revision: 1, Policy: policy, Expires: expires, Original: Original{name, len(raw), fmt.Sprintf("%x", sha256.Sum256(raw))},
 		Input: parsed, Engine: "psi4", Version: "1.11", Profile: "rks-b3lyp-6d-direct-v1",
-		Resources: Resources{1, 1024, 512}, Hours: 24, Diagnostics: []string{}, CanSubmit: true}
+		Resources: resources, Hours: hours, Diagnostics: []string{}, CanSubmit: true}
 }
 
 type Confirmation struct {
@@ -77,9 +77,28 @@ func (d Draft) Calculation() ([]byte, error) {
 }
 
 type Receipt struct {
+	Outcome *Outcome  `json:"result,omitempty"`
+	RunID   *string   `json:"run_id,omitempty"`
 	Hours   int       `json:"time_limit_hours"`
 	ID      string    `json:"job_id"`
 	DraftID string    `json:"draft_id"`
 	State   string    `json:"state"`
 	Created time.Time `json:"created_at"`
+}
+
+func (r Resources) Valid() bool {
+	return r.Cores >= 1 && r.Cores <= 1024 && r.InternalMiB >= 250 && r.MemoryMiB > r.InternalMiB && r.MemoryMiB <= 1<<30
+}
+
+// Work is the immutable input of an already claimed job. Only one job can be running.
+type Work struct {
+	ID, RunID, Stage, Hash, Owner string
+	Calculation                   []byte
+	Confirmation                  Confirmation
+}
+type Outcome struct {
+	State   string   `json:"state"`
+	Message string   `json:"message,omitempty"`
+	Energy  *float64 `json:"energy_eh,omitempty"`
+	Export  string   `json:"export_status,omitempty"`
 }

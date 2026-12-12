@@ -23,3 +23,11 @@ CREATE TABLE IF NOT EXISTS gaussian_submissions (
 );
 INSERT INTO gaussian_submissions(idempotency_key,job_id)
 SELECT idempotency_key,id FROM gaussian_jobs ON CONFLICT DO NOTHING;
+
+ALTER TABLE gaussian_jobs ADD COLUMN IF NOT EXISTS run_id uuid;
+ALTER TABLE gaussian_jobs ADD COLUMN IF NOT EXISTS execution_owner text;
+ALTER TABLE gaussian_jobs ADD COLUMN IF NOT EXISTS started_at timestamptz;
+ALTER TABLE gaussian_jobs ADD COLUMN IF NOT EXISTS finished_at timestamptz;
+ALTER TABLE gaussian_jobs ADD COLUMN IF NOT EXISTS outcome jsonb;
+CREATE UNIQUE INDEX IF NOT EXISTS gaussian_single_running ON gaussian_jobs(state) WHERE state='running';
+CREATE INDEX IF NOT EXISTS gaussian_fifo ON gaussian_jobs(created_at,id) WHERE state='queued';

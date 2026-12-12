@@ -30,12 +30,13 @@ body{font:1rem/1.6 system-ui,sans-serif;background:#f5f7f8;color:#152b34;margin:
 <input type="hidden" name="idempotency_key" value="{{$.Key}}"><input type="hidden" name="revision" value="{{.Revision}}">
 <input type="hidden" name="conditions_version" value="{{.Policy}}"><input type="hidden" name="cores" value="{{.Resources.Cores}}">
 <input type="hidden" name="job_memory_mib" value="{{.Resources.MemoryMiB}}"><input type="hidden" name="engine_memory_mib" value="{{.Resources.InternalMiB}}">
-<label for="hours">実行時間上限（時間）</label><input name="time_limit_hours" id="hours" type="number" min="1" max="168" value="{{.Hours}}" required>
-<p>現在は受付のみです。登録しても計算はまだ開始されません。</p><button>この条件で登録</button></form>
+<label for="hours">実行時間上限（時間）</label><input name="time_limit_hours" id="hours" type="number" min="1" max="{{$.MaxHours}}" value="{{.Hours}}" required>
+<p>登録したジョブはワーカーが順番に実行します。</p><button>この条件で登録</button></form>
 {{else}}<p>条件が更新されました。ファイルを再選択してください。</p>{{end}}{{end}}
 <p><a href="/">別のファイルを選択</a></p></main></html>{{end}}
-{{define "job"}}{{template "head" "受付完了"}}<h1>受付完了</h1>
-<dl><dt>ジョブID</dt><dd>{{.Job.ID}}</dd><dt>状態</dt><dd>{{if eq .Job.State "queued"}}待機中{{else}}{{.Job.State}}{{end}}</dd><dt>登録した実行時間上限</dt><dd>{{.Job.Hours}} 時間</dd></dl>
-<p>入力と条件を保存しました。この画面は閉じられます。</p>
+{{define "job"}}{{template "head" "ジョブ詳細"}}<h1>ジョブ詳細</h1>
+<dl><dt>ジョブID</dt><dd>{{.Job.ID}}</dd><dt>状態</dt><dd>{{if eq .Job.State "queued"}}待機中{{else if eq .Job.State "running"}}計算中{{else if eq .Job.State "succeeded"}}計算完了{{else if eq .Job.State "failed"}}失敗{{else if eq .Job.State "interrupted"}}終了結果を確認できません{{else}}{{.Job.State}}{{end}}</dd><dt>登録した実行時間上限</dt><dd>{{.Job.Hours}} 時間</dd></dl>
+{{with .Job.Outcome}}{{with .Energy}}<p>電子エネルギー：{{.}} Hartree</p>{{end}}{{with .Export}}<p>波動関数出力：{{.}}</p>{{end}}{{with .Message}}<p>{{.}}</p>{{end}}{{end}}
+<p>受付完了。<a href="/jobs/{{.Job.ID}}">状態を更新</a></p>
 <a href="/drafts/{{.Job.DraftID}}">登録した入力を確認</a> · <a href="/">新しい計算</a></main></html>{{end}}
 {{define "error"}}{{template "head" "入力・受付エラー"}}<h1>操作を完了できませんでした</h1><p role="alert">{{.Error}}</p><a href="/">ファイルを選択し直す</a></main></html>{{end}}

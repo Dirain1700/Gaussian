@@ -1,0 +1,10 @@
+{
+    "python": ".runtime/psi4/bin/python",
+    "runner_root": ".",
+    "work_dir": ".runtime/jobs",
+    "cores": 1,
+    "job_memory_mib": 1024,
+    "engine_memory_mib": 512,
+    "default_hours": 24,
+    "max_hours": 168
+}

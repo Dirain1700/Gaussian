@@ -2,13 +2,13 @@
 
 Goサーバーとstrict TypeScript／Webpackのブラウザー画面を予定している。
 現在はGoのGJF入力検査・ブラウザー受付、[Psi4計算ランナー](runner/README.md)、実験用プログラムを実装済み。
-登録したジョブは待機状態で保存する。ワーカーによる自動実行はまだ行わない。
+登録したジョブは、Webとは別のGoワーカーが受付順に1件ずつ実行する。
 
 ## ブラウザーからGJFを登録する
 
 専用のPostgreSQLを用意する（新規のローカル環境は下のPostgreSQL節を参照）。
 リポジトリールートの`.env.example`を`.env`へコピーしてパスワードを設定する。
-Goの`serve`・`migrate`はカレントディレクトリーの`.env`を自動で読み込む。
+Goの`serve`・`worker`・`migrate`はカレントディレクトリーの`.env`を自動で読み込む。
 ComposeとGoで`POSTGRES_DB`・`POSTGRES_USER`・`POSTGRES_PASSWORD`・`POSTGRES_PORT`を共有する。
 Goは`POSTGRES_HOST`（既定127.0.0.1）の公開ポートへ接続し、コンテナー内部は5432のままとする。
 パスワード中の`@`・`:`・`/`などはGo側で接続URLへエンコードするため、手動でのURL作成は不要。
@@ -46,6 +46,42 @@ curl -F engine=psi4 -F file=@input.gjf http://127.0.0.1:8080/api/v1/drafts
 `draft_id`、`revision`、`conditions_version`、`effective_resources`、`time_limit_hours`、
 UUIDの`idempotency_key`を送る。再送時は同じ内容・キーを使う。
 登録後は `GET /api/v1/jobs/{id}` で照会できる。
+
+## 登録した計算を実行する
+
+Linuxのsystemdユーザーマネージャーとcgroup v2（CPU・memoryコントローラー）、Psi4 1.11の専用Python環境が必要。
+DBだけがCompose内で動き、Webとワーカーはホストで動く。既存DBも最初に上記の `migrate` を再実行する。
+ワーカー用DBロールには `gaussian_jobs` のSELECT・UPDATEと `gaussian_drafts` のSELECTを付与する。
+
+```sh
+# serve と同じリポジトリールート、別のターミナルで実行
+go run ./cmd/gaussianweb worker
+```
+
+`worker -once` は1件だけ処理する（空なら終了）。常駐モードは次の登録を待つ。
+ジョブ詳細で「状態を更新」を押すと、待機中・計算中・完了・失敗、完了時の電子エネルギー（Hartree）と波動関数出力状態を確認できる。
+
+設定は [worker.json](worker.json) にまとめている。別ファイルを使う場合は `serve -config PATH` と `worker -config PATH` で同じものを指定する。
+編集後は両プロセスを再起動する。資源・時間の設定を変えると、変更前の未登録下書きは再アップロードが必要。
+**登録済みジョブには、登録時に確認した資源値と時間を適用する。** 動作中のunitの上限は変更しない。先頭の待機ジョブが現在のワーカーのCPU・メモリ予算を超える場合、値を縮小せず待機を続け、理由をワーカーログへ出す。
+
+| キー                      | 用途                                                                                |
+| ------------------------- | ----------------------------------------------------------------------------------- |
+| cores                     | Psi4・数値ライブラリのスレッド数とCPU時間枠。1ならCPUQuota=100%（コア固定ではない） |
+| job_memory_mib            | 計算プロセス群全体のMemoryMax。スワップは0に制限                                    |
+| engine_memory_mib         | Psi4内部メモリ。ジョブ全体の枠より小さくする                                        |
+| default_hours / max_hours | 登録画面で選ぶ実行時間の既定・上限（1～168時間）。実行時はRuntimeMaxSecで停止       |
+| python / runner_root      | 専用Pythonのパスと、固定ランナーパッケージを含むディレクトリー                      |
+| work_dir                  | 実行ID別に入力・ログ・結果・波動関数を保存する非公開ディレクトリー                  |
+
+相対パスの基準は設定ファイルのディレクトリー。初期値は1コア、ジョブ1024 MiB、内部512 MiB、同時1件。大きな値に変えても同時件数は増えない。
+systemdまたは必要な制限が利用できない場合、無制限実行へ切り替えない。
+
+ワーカー停止やDB一時不通で計算を再投入しない。同じホスト・ユーザー・作業ディレクトリーで再起動すると既存unitの終了を待ち、
+保存結果を照合してDBへ反映する。実行中はホストや作業ディレクトリーを変えない。
+実行IDと同名のディレクトリーの `unit.log` はsystemdの終了理由、`runner.log` はランナー診断、
+`stage/` は計算結果・Psi4ログ・FCHK・NPY。終端結果が欠けている場合は完了扱いせず、出力だけが失敗した場合は収束済みエネルギーを保持する。
+ワーカーはDBの待機ジョブ（導入前の登録も含む）を処理するので、試験は別の専用DBで行う。
 
 ## GJF入力の検査（Go）
 

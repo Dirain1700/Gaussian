@@ -6,7 +6,7 @@ from .artifacts import export_wavefunction
 from .request import VERSION
 
 
-def compute(req, output):
+def compute(req, output, threads, memory_mib):
     import psi4
 
     if psi4.__version__ != VERSION:
@@ -16,8 +16,8 @@ def compute(req, output):
         scratch = output / "scratch"
         scratch.mkdir()
         psi4.core.IOManager.shared_object().set_default_path(str(scratch))
-        psi4.set_num_threads(1)
-        psi4.set_memory("512 MiB")
+        psi4.set_num_threads(threads)
+        psi4.set_memory(f"{memory_mib} MiB")
         psi4.set_options({
             "reference": "rks", "basis": "6-31G(d)", "puream": False,
             "scf_type": "direct", "df_scf_guess": False,

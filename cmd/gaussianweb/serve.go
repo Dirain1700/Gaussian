@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"gaussian/internal/config"
+	"gaussian/internal/execution"
 	"gaussian/internal/httpui"
 	"gaussian/internal/input"
 	"gaussian/internal/storage"
@@ -23,6 +24,8 @@ func webCommand(name string, args []string) error {
 	addr := flags.String("listen", "127.0.0.1:8080", "HTTP listen address")
 	limit := flags.Int64("max-upload-bytes", input.DefaultMaxBytes, "maximum GJF size in bytes")
 	ttl := flags.Duration("draft-ttl", 24*time.Hour, "unsubmitted draft lifetime")
+	settingsPath := flags.String("config", "worker.json", "resource policy and worker paths")
+	once := flags.Bool("once", false, "worker: process one job and exit")
 	envFile := flags.String("env-file", ".env", "environment file (empty disables file loading)")
 	if err := flags.Parse(args); err != nil {
 		return err
@@ -47,7 +50,14 @@ func webCommand(name string, args []string) error {
 		}
 		return nil
 	}
-	srv := &http.Server{Addr: *addr, Handler: httpui.New(store, *limit, *ttl), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 60 * time.Second, WriteTimeout: 90 * time.Second, IdleTimeout: 60 * time.Second}
+	settings, err := config.ReadWorker(*settingsPath)
+	if err != nil {
+		return err
+	}
+	if name == "worker" {
+		return execution.Run(ctx, store, settings, *once)
+	}
+	srv := &http.Server{Addr: *addr, Handler: httpui.New(store, *limit, *ttl, settings), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 60 * time.Second, WriteTimeout: 90 * time.Second, IdleTimeout: 60 * time.Second}
 	go func() {
 		ticker := time.NewTicker(5 * time.Minute)
 		defer ticker.Stop()

@@ -17,11 +17,11 @@ func main() {
 }
 
 func run(args []string, stdin io.Reader, stdout io.Writer) error {
-	if len(args) > 0 && (args[0] == "serve" || args[0] == "migrate") {
+	if len(args) > 0 && (args[0] == "serve" || args[0] == "migrate" || args[0] == "worker") {
 		return webCommand(args[0], args[1:])
 	}
 	if len(args) != 2 || args[0] != "inspect-gjf" {
-		return fmt.Errorf("usage: gaussianweb inspect-gjf FILE|- | migrate | serve [flags]")
+		return fmt.Errorf("usage: gaussianweb inspect-gjf FILE|- | migrate | serve [flags] | worker [flags]")
 	}
 	source := stdin
 	if args[1] != "-" {

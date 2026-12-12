@@ -22,6 +22,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"gaussian/internal/config"
 	"gaussian/internal/input"
 	"gaussian/internal/jobs"
 )
@@ -29,10 +30,11 @@ import (
 type Store interface {
 	Save(context.Context, *jobs.Draft, []byte) error
 	Get(context.Context, string) (jobs.Draft, error)
-	Submit(context.Context, jobs.Confirmation) (string, bool, error)
+	Submit(context.Context, jobs.Confirmation, string, int) (string, bool, error)
 	Job(context.Context, string) (jobs.Receipt, error)
 }
 type Server struct {
+	settings config.Worker
 	store    Store
 	maxBytes int64
 	lifetime time.Duration
@@ -42,8 +44,8 @@ type Server struct {
 //go:embed pages.gohtml
 var pages string
 
-func New(store Store, limit int64, lifetime time.Duration) http.Handler {
-	s := &Server{store, limit, lifetime, template.Must(template.New("pages").Parse(pages))}
+func New(store Store, limit int64, lifetime time.Duration, settings config.Worker) http.Handler {
+	s := &Server{settings, store, limit, lifetime, template.Must(template.New("pages").Parse(pages))}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", s.home)
 	for _, prefix := range []string{"", "/api/v1"} {
@@ -69,6 +71,7 @@ func New(store Store, limit int64, lifetime time.Duration) http.Handler {
 
 type view struct {
 	CSRF, Key string
+	MaxHours  int
 	MaxBytes  int64
 	Draft     *jobs.Draft
 	Job       *jobs.Receipt
@@ -247,7 +250,7 @@ func (s *Server) upload(w http.ResponseWriter, r *http.Request) {
 		s.reject(w, r, 422, "invalid_gjf", err)
 		return
 	}
-	draft := jobs.NewDraft(name, raw, parsed, time.Now().UTC().Add(s.lifetime))
+	draft := jobs.NewDraft(name, raw, parsed, time.Now().UTC().Add(s.lifetime), s.settings.Resources, s.settings.DefaultHours, s.settings.Policy())
 	if err = s.store.Save(r.Context(), &draft, raw); err != nil {
 		s.storeError(w, r, err)
 		return
@@ -270,6 +273,7 @@ func (s *Server) preview(w http.ResponseWriter, r *http.Request) {
 		s.storeError(w, r, err)
 		return
 	}
+	d.CanSubmit = d.JobID == nil && d.Policy == s.settings.Policy()
 	if api(r) {
 		writeJSON(w, 200, d)
 		return
@@ -278,7 +282,7 @@ func (s *Server) preview(w http.ResponseWriter, r *http.Request) {
 	rand.Read(key[:])
 	key[6] = key[6]&0x0f | 0x40
 	key[8] = key[8]&0x3f | 0x80
-	s.render(w, 200, "draft", view{Draft: &d, CSRF: csrf(w, r), Key: fmt.Sprintf("%x-%x-%x-%x-%x", key[:4], key[4:6], key[6:8], key[8:10], key[10:])})
+	s.render(w, 200, "draft", view{MaxHours: s.settings.MaxHours, Draft: &d, CSRF: csrf(w, r), Key: fmt.Sprintf("%x-%x-%x-%x-%x", key[:4], key[4:6], key[6:8], key[8:10], key[10:])})
 }
 func (s *Server) submit(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, 16*1024)
@@ -338,7 +342,7 @@ func (s *Server) submit(w http.ResponseWriter, r *http.Request) {
 		s.reject(w, r, 400, "confirmation", errors.New("登録IDまたは時間上限が不正です"))
 		return
 	}
-	id, created, err := s.store.Submit(r.Context(), c)
+	id, created, err := s.store.Submit(r.Context(), c, s.settings.Policy(), s.settings.MaxHours)
 	if err != nil {
 		s.storeError(w, r, err)
 		return

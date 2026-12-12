@@ -2,6 +2,7 @@ package httpui
 
 import (
 	"bytes"
+	"gaussian/internal/config"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
@@ -50,7 +51,7 @@ func TestRejectedUpload(t *testing.T) {
 			r := httptest.NewRequest(http.MethodPost, tc.url, &buf)
 			r.Header.Set("Content-Type", m.FormDataContentType())
 			w := httptest.NewRecorder()
-			New(nil, 128, 0).ServeHTTP(w, r)
+			New(nil, 128, 0, config.Worker{}).ServeHTTP(w, r)
 			if w.Code != tc.code || !strings.Contains(w.Body.String(), tc.detail) {
 				t.Fatalf("%d %s", w.Code, w.Body.String())
 			}
@@ -63,7 +64,7 @@ func TestCrossOriginAPIRejectedAsJSON(t *testing.T) {
 	r.Header.Set("Sec-Fetch-Site", "cross-site")
 	r.Header.Set("Origin", "https://other.example")
 	w := httptest.NewRecorder()
-	New(nil, 128, 0).ServeHTTP(w, r)
+	New(nil, 128, 0, config.Worker{}).ServeHTTP(w, r)
 	if w.Code != http.StatusForbidden || w.Header().Get("Content-Type") != "application/json" {
 		t.Fatalf("got %d %s: %s", w.Code, w.Header().Get("Content-Type"), w.Body.String())
 	}
@@ -73,7 +74,7 @@ func TestDuplicateRegistrationFieldRejected(t *testing.T) {
 	r := httptest.NewRequest(http.MethodPost, "/jobs", strings.NewReader("draft_id=one&draft_id=two"))
 	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	w := httptest.NewRecorder()
-	New(nil, 128, 0).ServeHTTP(w, r)
+	New(nil, 128, 0, config.Worker{}).ServeHTTP(w, r)
 	if w.Code != http.StatusBadRequest {
 		t.Fatalf("duplicate field reached registration: %d %s", w.Code, w.Body.String())
 	}
