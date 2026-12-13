@@ -1,7 +1,16 @@
-.PHONY: check lint tsc format formatcheck golint gofmt gofmtcheck gotest
+.PHONY: build check lint tsc format formatcheck golint gofmt gofmtcheck gotest
 
 check:
 	pnpm check
+
+build:
+	pnpm build
+	@mkdir -p dist
+	@set -eu; \
+		build_dir=$$(mktemp -d dist/.gaussianweb.XXXXXX); \
+		trap 'rm -rf -- "$$build_dir"' EXIT; \
+		go build -trimpath -o "$$build_dir/gaussianweb" ./cmd/gaussianweb; \
+		mv -fT -- "$$build_dir/gaussianweb" dist/gaussianweb
 
 lint:
 	pnpm lint

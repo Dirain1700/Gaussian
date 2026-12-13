@@ -171,13 +171,12 @@ func launch(ctx context.Context, c config.Worker, w jobs.Work, dir, unit string)
 		command = []string{c.Python, "-E", "-s", "-m", "runner.psi4_runner", req, calc, filepath.Join(dir, "stage")}
 		command = append(command, runnerResourceArgs(r)...)
 	case "freq", "opt_freq", "scan":
-		exe, err := os.Executable()
-		if err != nil {
-			return err
-		}
 		if err := writeRecord(filepath.Join(dir, "plan.json"), stagePlan{Job: w.ID, Run: w.RunID, Hash: w.Hash, Python: c.Python, Resources: r}); err != nil {
 			return err
 		}
+		// The build can replace the executable on disk before this worker is
+		// restarted. Execute this worker's image, not the replacement.
+		exe := fmt.Sprintf("/proc/%d/exe", os.Getpid())
 		command = []string{exe, "run-stages", dir}
 	default:
 		return errors.New("unsupported saved stage")

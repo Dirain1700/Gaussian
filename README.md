@@ -5,20 +5,34 @@ Goサーバーとstrict TypeScript／Webpackのブラウザー画面で、Gaussi
 対応条件と制限は下記、および [Psi4計算ランナー](runner/README.md) を参照。
 登録したジョブは、Webとは別のGoワーカーが受付順に1件ずつ実行する。
 
+## 事前ビルド
+
+初回とコードを更新したときに、リポジトリールートでビルドする。
+
+```sh
+pnpm install --frozen-lockfile
+make build
+```
+
+`make build` はブラウザー画面を先にビルドし、そのアセットを埋め込んだ実行ファイルを
+`dist/gaussianweb` に生成する。起動のたびのコンパイルは不要。
+ビルドに失敗した場合は直前の実行ファイルを残す。ビルドだけでは稼働中のプロセスは切り替わらないので、
+新版を使うときはWebとワーカーを新しい実行ファイルで起動し直す。
+実行先にはGo・Node.jsは不要だが、対象OS・アーキテクチャ用の実行ファイルと設定を用意する。
+ワーカーには別途Psi4環境と固定Pythonランナーが必要。
+
 ## ブラウザーからGJFを登録する
 
 専用のPostgreSQLを用意する（新規のローカル環境は下のPostgreSQL節を参照）。
 リポジトリールートの`.env.example`を`.env`へコピーしてパスワードを設定する。
-Goの`serve`・`worker`・`migrate`はカレントディレクトリーの`.env`を自動で読み込む。
+`serve`・`worker`・`migrate`はカレントディレクトリーの`.env`を自動で読み込む。
 ComposeとGoで`POSTGRES_DB`・`POSTGRES_USER`・`POSTGRES_PASSWORD`・`POSTGRES_PORT`を共有する。
 Goは`POSTGRES_HOST`（既定127.0.0.1）の公開ポートへ接続し、コンテナー内部は5432のままとする。
 パスワード中の`@`・`:`・`/`などはGo側で接続URLへエンコードするため、手動でのURL作成は不要。
 
 ```sh
-pnpm install --frozen-lockfile
-pnpm build  # Scanのグラフ・3D画面をビルドし、後続のGoビルドに含める
-go run ./cmd/gaussianweb migrate
-go run ./cmd/gaussianweb serve
+./dist/gaussianweb migrate
+./dist/gaussianweb serve
 ```
 
 シェル等に設定済みの環境変数は`.env`より優先し、環境変数へ読み込んだ値を書き戻さない。
@@ -65,7 +79,7 @@ DBだけがCompose内で動き、Webとワーカーはホストで動く。既�
 
 ```sh
 # serve と同じリポジトリールート、別のターミナルで実行
-go run ./cmd/gaussianweb worker
+./dist/gaussianweb worker
 ```
 
 `worker -once` は1件だけ処理する（空なら終了）。常駐モードは次の登録を待つ。
@@ -108,10 +122,10 @@ systemdまたは必要な制限が利用できない場合、無制限実行へ�
 
 ## GJF入力の検査（Go）
 
-`go run ./cmd/gaussianweb inspect-gjf input.gjf` で入力を検査する。標準入力から読む場合は次のとおり。
+`./dist/gaussianweb inspect-gjf input.gjf` で入力を検査する。標準入力から読む場合は次のとおり。
 
 ```sh
-go run ./cmd/gaussianweb inspect-gjf - <<'GJF'
+./dist/gaussianweb inspect-gjf - <<'GJF'
 # Opt B3LYP/6-31G(d)
 
 Hydrogen
@@ -161,8 +175,9 @@ pnpm check
 
 [Makefile](Makefile)からも`make check`、`make golint`、`make gofmt`などで実行できる。
 TypeScriptは型付きESLintと互換性のある6.0.3に固定し、[web/tsconfig.json](web/tsconfig.json)で
-ブラウザー用の型・Bundler解決を指定する。`pnpm build` は型チェックのあとにWebpackで
-Chart.js・3Dmol.jsを含むScan画面をビルドする。Goはビルド時にローカル配信用のアセットを埋め込む。
+ブラウザー用の型・Bundler解決を指定する。`pnpm build` はブラウザー用のビルドだけを行う。
+型チェックのあとにWebpackでChart.js・3Dmol.jsを含むScan画面を生成する。
+Goを含めたアプリ全体のビルドは `make build` を使う。
 
 ### Goの整形とlintを競合させない
 
