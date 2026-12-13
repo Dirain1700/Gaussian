@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 
+	"gaussian/internal/execution"
 	"gaussian/internal/input"
 )
 
@@ -17,6 +18,9 @@ func main() {
 }
 
 func run(args []string, stdin io.Reader, stdout io.Writer) error {
+	if len(args) == 2 && args[0] == "run-stages" {
+		return execution.RunStages(args[1])
+	}
 	if len(args) > 0 && (args[0] == "serve" || args[0] == "migrate" || args[0] == "worker") {
 		return webCommand(args[0], args[1:])
 	}

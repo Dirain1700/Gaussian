@@ -71,7 +71,10 @@ func (s *Store) Get(ctx context.Context, id string) (jobs.Draft, error) {
 }
 func (s *Store) Job(ctx context.Context, id string) (jobs.Receipt, error) {
 	var receipt jobs.Receipt
-	err := s.pool.QueryRow(ctx, `SELECT id::text,draft_id::text,state,created_at,(confirmation->>'time_limit_hours')::int,run_id::text,outcome FROM gaussian_jobs WHERE id=$1`, id).Scan(&receipt.ID, &receipt.DraftID, &receipt.State, &receipt.Created, &receipt.Hours, &receipt.RunID, &receipt.Outcome)
+	err := s.pool.QueryRow(ctx, `SELECT j.id::text,j.draft_id::text,j.state,j.created_at,(j.confirmation->>'time_limit_hours')::int,
+        j.run_id::text,j.outcome,d.preview->'conditions'->>'stage',d.preview->'conditions'->'scan'
+        FROM gaussian_jobs j JOIN gaussian_drafts d ON d.id=j.draft_id WHERE j.id=$1`, id).Scan(
+		&receipt.ID, &receipt.DraftID, &receipt.State, &receipt.Created, &receipt.Hours, &receipt.RunID, &receipt.Outcome, &receipt.Stage, &receipt.Scan)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return receipt, jobs.ErrMissing
 	}

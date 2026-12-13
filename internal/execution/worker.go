@@ -1,4 +1,4 @@
-// Package execution supervises one fixed runner stage per registered job.
+// Package execution supervises a resource-limited unit per registered job.
 package execution
 
 import (
@@ -22,6 +22,8 @@ import (
 
 type Queue interface {
 	Next(context.Context, string, jobs.Resources) (jobs.Work, bool, error)
+	RecordPoint(context.Context, jobs.Work, jobs.ScanPoint) error
+	RecordOutcome(context.Context, jobs.Work, jobs.Outcome) error
 	Finish(context.Context, jobs.Work, jobs.Outcome) error
 }
 
@@ -78,14 +80,36 @@ func Run(ctx context.Context, q Queue, c config.Worker, once bool) error {
 func process(ctx context.Context, q Queue, c config.Worker, w jobs.Work, resume bool) error {
 	dir := filepath.Join(c.WorkDir, w.RunID)
 	unit := "gaussian-" + w.RunID + ".service"
+	progress := runProgress{work: w, dir: dir}
+	valid := json.Unmarshal(w.Calculation, &progress.calc) == nil && fmt.Sprintf("%x", sha256.Sum256(w.Calculation)) == w.Hash
+	if progress.calc.Profile == jobs.StagedProfile {
+		valid = valid && progress.calc.Task == w.Stage
+	}
+	badCalculation := failed("保存した計算条件の完全性を確認できません")
+	if !resume && !valid {
+		return q.Finish(ctx, w, badCalculation)
+	}
+	tick := time.NewTicker(2 * time.Second)
+	defer tick.Stop()
 	if !resume {
 		log.Printf("starting job %s (run %s)", w.ID, w.RunID)
-		err := launch(ctx, c, w, dir, unit)
-		if ctx.Err() != nil {
-			return ctx.Err()
-		} // reconcile on next startup
-		if err != nil {
-			log.Printf("job %s: %v", w.ID, err)
+		done := make(chan error, 1)
+		go func() { done <- launch(ctx, c, w, dir, unit) }()
+	launching:
+		for {
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case err := <-done:
+				if err != nil {
+					log.Printf("job %s: %v", w.ID, err)
+				}
+				break launching
+			case <-tick.C:
+				if err := progress.publish(ctx, q); err != nil {
+					log.Printf("job %s: publish progress: %v", w.ID, err)
+				}
+			}
 		}
 	}
 	// Loss of the launcher or its D-Bus connection is not proof that the unit stopped.
@@ -101,10 +125,21 @@ func process(ctx context.Context, q Queue, c config.Worker, w jobs.Work, resume 
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
-		case <-time.After(2 * time.Second):
+		case <-tick.C:
+			if valid {
+				if err := progress.publish(ctx, q); err != nil {
+					return err
+				}
+			}
 		}
 	}
-	outcome := inspect(w, dir)
+	if !valid {
+		return q.Finish(ctx, w, badCalculation)
+	}
+	if err := progress.publish(ctx, q); err != nil {
+		return err
+	}
+	outcome := progress.outcome()
 	if err := q.Finish(ctx, w, outcome); err != nil {
 		return err
 	} // durable files allow a retry without a new calculation
@@ -119,27 +154,34 @@ func launch(ctx context.Context, c config.Worker, w jobs.Work, dir, unit string)
 	if err := os.Mkdir(dir, 0700); err != nil {
 		return err
 	}
-	if fmt.Sprintf("%x", sha256.Sum256(w.Calculation)) != w.Hash {
-		return errors.New("stored calculation hash mismatch")
-	}
 	r := w.Confirmation.Resources
 	if !r.Valid() || w.Confirmation.Hours < 1 || w.Confirmation.Hours > jobs.MaxHours {
 		return errors.New("invalid saved resource limits")
 	}
-	if w.Stage != "opt" && w.Stage != "single_point" {
-		return errors.New("unsupported saved stage")
-	}
-	request, err := json.Marshal(map[string]any{"schema_version": 1, "job_id": w.ID, "run_id": w.RunID, "stage": w.Stage, "calculation_sha256": w.Hash})
-	if err != nil {
-		return err
-	}
-	req := filepath.Join(dir, "request.json")
 	calc := filepath.Join(dir, "calculation.json")
-	if err = os.WriteFile(req, request, 0600); err != nil {
+	if err := os.WriteFile(calc, w.Calculation, 0600); err != nil {
 		return err
 	}
-	if err = os.WriteFile(calc, w.Calculation, 0600); err != nil {
-		return err
+	var command []string
+	switch w.Stage {
+	case "opt", "single_point":
+		req := filepath.Join(dir, "request.json")
+		if err := writeRecord(req, map[string]any{"schema_version": 1, "job_id": w.ID, "run_id": w.RunID, "stage": w.Stage, "calculation_sha256": w.Hash}); err != nil {
+			return err
+		}
+		command = []string{c.Python, "-E", "-s", "-m", "runner.psi4_runner", req, calc, filepath.Join(dir, "stage"),
+			"--threads", strconv.Itoa(r.Cores), "--memory-mib", strconv.Itoa(r.InternalMiB), "--check-cgroup-mib", strconv.Itoa(r.MemoryMiB)}
+	case "freq", "opt_freq", "scan":
+		exe, err := os.Executable()
+		if err != nil {
+			return err
+		}
+		if err := writeRecord(filepath.Join(dir, "plan.json"), stagePlan{Job: w.ID, Run: w.RunID, Hash: w.Hash, Python: c.Python, Resources: r}); err != nil {
+			return err
+		}
+		command = []string{exe, "run-stages", dir}
+	default:
+		return errors.New("unsupported saved stage")
 	}
 	file, err := os.OpenFile(filepath.Join(dir, "unit.log"), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
 	if err != nil {
@@ -151,8 +193,8 @@ func launch(ctx context.Context, c config.Worker, w jobs.Work, dir, unit string)
 		"-p", fmt.Sprintf("MemoryMax=%dM", r.MemoryMiB), "-p", "MemorySwapMax=0", "-p", fmt.Sprintf("CPUQuota=%d%%", r.Cores*100),
 		"-p", fmt.Sprintf("RuntimeMaxSec=%dh", w.Confirmation.Hours),
 		"-p", "StandardOutput=append:" + filepath.Join(dir, "runner.log"), "-p", "StandardError=inherit",
-		"--", c.Python, "-E", "-s", "-m", "runner.psi4_runner", req, calc, filepath.Join(dir, "stage"),
-		"--threads", strconv.Itoa(r.Cores), "--memory-mib", strconv.Itoa(r.InternalMiB), "--check-cgroup-mib", strconv.Itoa(r.MemoryMiB)}
+		"--"}
+	args = append(args, command...)
 	cmd := exec.CommandContext(ctx, "systemd-run", args...)
 	cmd.Stdout = file
 	cmd.Stderr = file

@@ -1,6 +1,7 @@
 {{define "head"}}<!doctype html>
 <html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{{.}} | Gaussian 計算</title>
+<link rel="stylesheet" href="/assets/job.css">
 <style>
 body{font:1rem/1.6 system-ui,sans-serif;background:#f5f7f8;color:#152b34;margin:0}main{background:white;max-width:46rem;margin:2rem auto;padding:clamp(1rem,4vw,2.5rem);border-top:4px solid #216a68;overflow-wrap:anywhere}h1{font-size:1.6rem}label{display:block;font-weight:600;margin-top:1rem}button,select,input{font:inherit;max-width:100%;box-sizing:border-box}button{margin-top:1rem;background:#185f60;color:white;border:0;border-radius:.3rem;padding:.65rem 1rem;cursor:pointer}dt{font-weight:600}dd{margin:0 0 .6rem}a{color:#185f60}
 </style><main>{{end}}
@@ -17,6 +18,8 @@ body{font:1rem/1.6 system-ui,sans-serif;background:#f5f7f8;color:#152b34;margin:
 <dt>元ファイル</dt><dd>{{.Original.Name}}（{{.Original.Size}} バイト）</dd>
 <dt>タイトル</dt><dd>{{.Input.Title}}</dd>
 <dt>計算条件</dt><dd>{{.Input.Stage}} · {{.Input.Method}} / {{.Input.Basis}} · {{.Input.Angular}} · {{.Engine}} {{.Version}}</dd>
+{{with .Derivative}}<dt>振動解析の微分方式</dt><dd>{{if eq . "analytic_hessian"}}解析Hessian{{else}}Psi4の解析勾配を有限差分する数値Hessian（Gaussianの解析Hessianとは方式が異なります）{{end}}</dd>{{end}}
+{{with .Input.Scan}}<dt>緩和Scan</dt><dd>{{.Kind}} {{range .Atoms}}{{.}} {{end}}／初期値 {{printf "%.8f" .Start}}、終点 {{printf "%.8f" (.Target .Steps)}}、刻み {{.Step}}（{{.Unit}}）。初期点と {{.Steps}} 増分を計算します。</dd>{{end}}
 <dt>分子</dt><dd>{{len .Input.Atoms}} 原子（{{range .Input.Atoms}}{{.Element}} {{end}}）／電荷 {{.Input.Charge}}／多重度 {{.Input.Multiplicity}}／座標 Å</dd>
 <dt>入力で要求した資源</dt><dd>CPU：{{with .Input.Link0.Processors}}{{.}}{{else}}指定なし{{end}}、メモリ：{{with .Input.Link0.Memory}}{{.}}{{else}}指定なし{{end}}</dd>
 <dt>適用する資源</dt><dd>CPU {{.Resources.Cores}} コア、ジョブ全体 {{.Resources.MemoryMiB}} MiB、Psi4内部 {{.Resources.InternalMiB}} MiB</dd>
@@ -36,7 +39,50 @@ body{font:1rem/1.6 system-ui,sans-serif;background:#f5f7f8;color:#152b34;margin:
 <p><a href="/">別のファイルを選択</a></p></main></html>{{end}}
 {{define "job"}}{{template "head" "ジョブ詳細"}}<h1>ジョブ詳細</h1>
 <dl><dt>ジョブID</dt><dd>{{.Job.ID}}</dd><dt>状態</dt><dd>{{if eq .Job.State "queued"}}待機中{{else if eq .Job.State "running"}}計算中{{else if eq .Job.State "succeeded"}}計算完了{{else if eq .Job.State "failed"}}失敗{{else if eq .Job.State "interrupted"}}終了結果を確認できません{{else}}{{.Job.State}}{{end}}</dd><dt>登録した実行時間上限</dt><dd>{{.Job.Hours}} 時間</dd></dl>
-{{with .Job.Outcome}}{{with .Energy}}<p>電子エネルギー：{{.}} Hartree</p>{{end}}{{with .Export}}<p>波動関数出力：{{.}}</p>{{end}}{{with .Message}}<p>{{.}}</p>{{end}}{{end}}
+{{if .Job.Stage}}<p>計算種別：{{.Job.Stage}}</p>{{end}}
+{{if and (eq .Job.Stage "opt_freq") (eq .Job.State "running") .Job.Outcome}}<p>Optは収束しました。続いてFreqを計算しています。</p>{{end}}
+{{with .Job.Outcome}}{{with .Energy}}<p>電子エネルギー：{{.}} Hartree</p>{{end}}{{with .Export}}<p>波動関数出力：{{.}}</p>{{end}}{{with .Message}}<p>{{.}}</p>{{end}}
+{{with .Frequency}}
+<h2>振動解析</h2>
+<p>{{if eq .Derivative "analytic_hessian"}}解析Hessian{{else}}解析勾配の有限差分による数値Hessian{{end}}</p>
+{{if .Imaginary}}<p role="status">虚振動が {{.Imaginary}} 個あります（負の波数）。熱化学補正では虚振動を除外しています。</p>{{end}}
+{{if .Modes}}<div class="scroll"><table><thead><tr><th>モード</th><th>波数 (cm⁻¹)</th><th>IR強度 (km/mol)</th></tr></thead><tbody>
+{{range $mode := .Modes}}<tr><td>{{if lt $mode.Wavenumber 0.0}}虚振動{{else}}振動{{end}}</td><td>{{printf "%.4f" $mode.Wavenumber}}</td><td>{{formatIR $mode.IR}}</td></tr>{{end}}
+</tbody></table></div>{{else}}<p>振動モードはありません。</p>{{end}}
+<h3>熱化学（{{.Temperature}} K・{{.Pressure}} Pa）</h3>
+<dl><dt>零点振動補正 (Hartree)</dt><dd>{{with .ZPVE}}{{.}}{{else}}未取得{{end}}</dd>
+<dt>エンタルピー (Hartree)</dt><dd>{{with .Enthalpy}}{{.}}{{else}}未取得{{end}}</dd>
+<dt>ギブズ自由エネルギー (Hartree)</dt><dd>{{with .Gibbs}}{{.}}{{else}}未取得{{end}}</dd></dl>
+{{end}}
+{{with .Atoms}}<details><summary>保存構造（Å）</summary><pre>{{range .}}{{.Element}} {{printf "% .8f % .8f % .8f" (index .XYZ 0) (index .XYZ 1) (index .XYZ 2)}}
+{{end}}</pre></details>{{end}}
+{{end}}
+{{if .Job.Scan}}{{template "scan" .Job}}{{end}}
 <p>受付完了。<a href="/jobs/{{.Job.ID}}">状態を更新</a></p>
 <a href="/drafts/{{.Job.DraftID}}">登録した入力を確認</a> · <a href="/">新しい計算</a></main></html>{{end}}
 {{define "error"}}{{template "head" "入力・受付エラー"}}<h1>操作を完了できませんでした</h1><p role="alert">{{.Error}}</p><a href="/">ファイルを選択し直す</a></main></html>{{end}}
+{{define "scan"}}<section id="scan" data-job-id="{{.ID}}">
+<h2>緩和Scan</h2>
+<p id="scan-status" role="status"></p>
+<div class="scan-controls">
+<label>エネルギー単位 <select id="scan-unit"><option value="kj_mol">kJ/mol</option><option value="kcal_mol">kcal/mol</option></select></label>
+<label>ゼロ基準 <select id="scan-reference"><option value="minimum">最小エネルギー</option><option value="first">先頭の収束点</option><option value="point" disabled>指定点</option><option value="manual">手入力 (Hartree)</option></select></label>
+<label id="scan-manual-label" hidden>基準値 (Hartree)<input type="number" step="any" id="scan-manual"></label>
+<button id="scan-zero" type="button" disabled>この点を0にする</button>
+</div>
+<p id="scan-baseline"></p>
+<div class="scan-layout">
+<div class="scan-pane">
+<div class="scan-chart"><canvas id="scan-chart" aria-label="Scanエネルギー曲線"></canvas></div>
+<p><a id="scan-csv" href="/api/v1/jobs/{{.ID}}/scan.csv">Scan CSV</a> · <button id="scan-png" type="button" disabled>グラフPNG</button></p>
+</div>
+<div class="scan-pane">
+<div class="scan-molecule" id="scan-molecule" aria-label="選択点の分子構造"></div>
+<div class="scan-navigation">
+<button id="scan-prev" type="button" disabled>前</button><input id="scan-slider" type="range" min="0" max="0" value="0" aria-label="表示するScan点" disabled><button id="scan-next" type="button" disabled>次</button>
+</div>
+<p id="scan-point"></p><p><a id="scan-xyz" hidden>選択点のXYZ</a></p>
+</div>
+</div>
+<noscript><p>点の選択と3D表示にはJavaScriptが必要です。</p></noscript>
+</section><script src="/assets/scan.js" defer></script>{{end}}

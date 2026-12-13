@@ -36,7 +36,7 @@ func TestRejectGJF(t *testing.T) {
 	for _, tc := range []struct{ name, raw, want string }{
 		{"5d", strings.Replace(hydrogen, "opt", "opt 5d", 1), "line 1:"},
 		{"conflicting jobs", strings.Replace(hydrogen, "opt", "sp opt", 1), "line 1:"},
-		{"freq", strings.Replace(hydrogen, "opt", "opt freq", 1), "line 1:"},
+		{"freq options", strings.Replace(hydrogen, "opt", "freq=readfc", 1), "line 1:"},
 		{"options", strings.Replace(hydrogen, "opt", "opt=(ts,calcfc)", 1), "line 1:"},
 		{"restart", "%oldchk=h.chk\n" + hydrogen, "line 1:"},
 		{"link1", hydrogen + "\n--Link1--\n" + hydrogen, "line 9:"},
@@ -59,5 +59,49 @@ func TestRejectGJF(t *testing.T) {
 				t.Fatalf("got %v, %v; wanted rejection containing %q", d, err, tc.want)
 			}
 		})
+	}
+}
+
+func TestFrequencyAndRelaxedScanRoutes(t *testing.T) {
+	for _, tc := range []struct {
+		route, atoms, stage, method string
+	}{
+		{"# Freq HF/6-31G(d)", "O 0 0 0\nH 0 0 1\nH 0 1 0", "freq", "HF"},
+		{"# Freq Opt B3LYP/6-31G(d)", "Cl 0 0 0\nCl 0 0 2", "opt_freq", "B3LYP"},
+	} {
+		d, err := ParseGJF([]byte(tc.route + "\n\nTest\n\n0 1\n" + tc.atoms))
+		if err != nil || d.Stage != tc.stage || d.Method != tc.method {
+			t.Fatalf("%s: %+v, %v", tc.route, d, err)
+		}
+	}
+
+	base := "# Opt=(ModRedundant) B3LYP/6-31G Geom=Connectivity\n\nTest\n\n0 1\nH 0 0 0\nH 0 0 .74\n\n1 2 1.0\n2\n\n"
+	for _, keyword := range []string{"B 2 1 S 50 .01", "2 1 S 50 .01"} {
+		d, err := ParseGJF([]byte(base + keyword))
+		if err != nil || d.Stage != "scan" || d.Basis != "6-31G" || d.Scan.Steps != 50 || d.Scan.Target(50) != 1.24 {
+			t.Fatalf("%s: %+v, %v", keyword, d, err)
+		}
+	}
+	for _, invalid := range []string{"", "A 1 2 S 1 .01", "B 1 1 S 1 .01", "B 1 2 S 1 -.74", "B 1 2 S 10000 .01",
+		"B 1 2 S 50 .01\nB 1 2 F"} {
+		if _, err := ParseGJF([]byte(base + invalid)); err == nil {
+			t.Fatalf("accepted unsupported scan %q", invalid)
+		}
+	}
+}
+
+func TestDihedralPlanKeepsBothEndpoints(t *testing.T) {
+	base := "# opt=modredundant b3lyp/6-31g(d)\n\nTest\n\n0 1\nC 0 1 0\nC 0 0 0\nC 1 0 0\nC 1 0 1\n\nD 1 2 3 4 S 360 "
+	for _, step := range []string{"1", "-1"} {
+		d, err := ParseGJF([]byte(base + step))
+		if err != nil || d.Scan.Start != 90 || d.Scan.Steps != 360 {
+			t.Fatalf("%s: %+v, %v", step, d, err)
+		}
+		if got, ok := d.Scan.ScanActual(d.Atoms, 360); !ok || got != d.Scan.Target(360) {
+			t.Fatalf("end: %g, %v", got, ok)
+		}
+	}
+	if _, err := ParseGJF([]byte(base + "1.01")); err == nil {
+		t.Fatal("accepted travel over 360 degrees")
 	}
 }

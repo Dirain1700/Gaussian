@@ -1,7 +1,8 @@
 # Gaussian計算アプリ
 
-Goサーバーとstrict TypeScript／Webpackのブラウザー画面を予定している。
-現在はGoのGJF入力検査・ブラウザー受付、[Psi4計算ランナー](runner/README.md)、実験用プログラムを実装済み。
+Goサーバーとstrict TypeScript／Webpackのブラウザー画面で、Gaussian入力を受け付けてPsi4 1.11で計算する。
+対応する計算は、単一点・Opt・Freq・Opt+Freq・1次元の緩和Scan。
+対応条件と制限は下記、および [Psi4計算ランナー](runner/README.md) を参照。
 登録したジョブは、Webとは別のGoワーカーが受付順に1件ずつ実行する。
 
 ## ブラウザーからGJFを登録する
@@ -14,6 +15,8 @@ Goは`POSTGRES_HOST`（既定127.0.0.1）の公開ポートへ接続し、コン
 パスワード中の`@`・`:`・`/`などはGo側で接続URLへエンコードするため、手動でのURL作成は不要。
 
 ```sh
+pnpm install --frozen-lockfile
+pnpm build  # Scanのグラフ・3D画面をビルドし、後続のGoビルドに含める
 go run ./cmd/gaussianweb migrate
 go run ./cmd/gaussianweb serve
 ```
@@ -34,7 +37,7 @@ go run ./cmd/gaussianweb serve
 認証・TLSは内蔵しないので、リモートから使う場合は設計どおりアクセスを限定する。
 DDLは`migrate`だけが実行する。権限を分ける環境では、専用DBのDDLロールでマイグレーション後、
 実行ロールに接続・スキーマUSAGE、`gaussian_drafts`のSELECT/INSERT/UPDATE/DELETE、
-`gaussian_jobs`・`gaussian_submissions`のSELECT/INSERTを許可する。
+`gaussian_jobs`・`gaussian_submissions`のSELECT/INSERT、`gaussian_scan_points`のSELECTを許可する。
 
 JSON APIで検証する例：
 
@@ -51,7 +54,8 @@ UUIDの`idempotency_key`を送る。再送時は同じ内容・キーを使う�
 
 Linuxのsystemdユーザーマネージャーとcgroup v2（CPU・memoryコントローラー）、Psi4 1.11の専用Python環境が必要。
 DBだけがCompose内で動き、Webとワーカーはホストで動く。既存DBも最初に上記の `migrate` を再実行する。
-ワーカー用DBロールには `gaussian_jobs` のSELECT・UPDATEと `gaussian_drafts` のSELECTを付与する。
+ワーカー用DBロールには `gaussian_jobs` のSELECT・UPDATE、`gaussian_drafts` のSELECT、
+`gaussian_scan_points` のSELECT・INSERTを付与する。
 
 ```sh
 # serve と同じリポジトリールート、別のターミナルで実行
@@ -59,7 +63,12 @@ go run ./cmd/gaussianweb worker
 ```
 
 `worker -once` は1件だけ処理する（空なら終了）。常駐モードは次の登録を待つ。
-ジョブ詳細で「状態を更新」を押すと、待機中・計算中・完了・失敗、完了時の電子エネルギー（Hartree）と波動関数出力状態を確認できる。
+ジョブ詳細で「状態を更新」を押すと、状態、電子エネルギー（Hartree）、波動関数出力状態を確認できる。
+Freqでは波数・取得可能なIR強度・熱化学値を表示し、虚振動を負の波数で区別する。
+Opt後にFreqが失敗しても、Optの収束構造と出力は保持する。
+Scanは計算中から収束済み点を順に表示し、グラフ・スライダーから選択した点を3Dで確認できる。
+相対電子エネルギーのゼロ基準と単位を切り替えられ、設定を反映したCSVとPNG、選択した点のXYZを取得できる。
+Scanが途中で終了した場合は、完成した点を残し、未完了点をゼロとして扱わない。
 
 設定は [worker.json](worker.json) にまとめている。別ファイルを使う場合は `serve -config PATH` と `worker -config PATH` で同じものを指定する。
 編集後は両プロセスを再起動する。資源・時間の設定を変えると、変更前の未登録下書きは再アップロードが必要。
@@ -80,7 +89,9 @@ systemdまたは必要な制限が利用できない場合、無制限実行へ�
 ワーカー停止やDB一時不通で計算を再投入しない。同じホスト・ユーザー・作業ディレクトリーで再起動すると既存unitの終了を待ち、
 保存結果を照合してDBへ反映する。実行中はホストや作業ディレクトリーを変えない。
 実行IDと同名のディレクトリーの `unit.log` はsystemdの終了理由、`runner.log` はランナー診断、
-`stage/` は計算結果・Psi4ログ・FCHK・NPY。終端結果が欠けている場合は完了扱いせず、出力だけが失敗した場合は収束済みエネルギーを保持する。
+`stage/` は単一点・Opt・単独Freq、`freq/` はOpt後のFreq、`points/` はScanの点別計算結果・Psi4ログ。
+波動関数（FCHK・NPY）はOpt+FreqならOpt段階、Scanなら最後の収束点に残す。
+終端結果が欠けている場合は完了扱いせず、出力だけが失敗した場合は収束済みエネルギーを保持する。
 ワーカーはDBの待機ジョブ（導入前の登録も含む）を処理するので、試験は別の専用DBで行う。
 
 ## GJF入力の検査（Go）
@@ -99,11 +110,23 @@ H 0 0 0.74
 GJF
 ```
 
-成功時は標準出力に確認用JSONを返す。ジョブ登録や計算は行わない。対応範囲は中性一重項のC/H、
-Cartesian座標（Å）、B3LYP/6-31G(d)の6D、Optまたは単一点。手法・基底は明示が必要。
+成功時は標準出力に確認用JSONを返す。ジョブ登録や計算は行わない。対応範囲は中性閉殻一重項、
+Cartesian座標（Å）、気相で、手法・基底は明示が必要。
+
+| 計算        | 対応する手法・基底                                                    | 元素                   |
+| ----------- | --------------------------------------------------------------------- | ---------------------- |
+| 単一点・Opt | B3LYP/6-31G(d)、Cartesian 6D                                          | C/H                    |
+| Freq        | HF/6-31G(d)（解析Hessian）、B3LYP/6-31G(d)（解析勾配の有限差分）      | C/H/O、B3LYPではClも可 |
+| Opt+Freq    | B3LYP/6-31G(d)、Cartesian 6D。Opt収束後に解析勾配の有限差分によるFreq | C/H/O/Cl               |
+| 緩和Scan    | B3LYP/6-31G または B3LYP/6-31G(d)、Cartesian                          | C/H/Cl                 |
+
+B3LYPの数値Hessianは登録前に方式を明示する。Gaussian側の解析Hessianと同じ計算方式ではない。
+Scanは `Opt=ModRedundant` と単一の `B i j S n Δ`・`A i j k S n Δ`・`D i j k l S n Δ`、
+または種別文字を省いた同等形式を受け付ける。距離はÅ、角度は度、初期点を含め `n+1` 点（最大10000点）。
+共有するジョブの時間・CPU・メモリ枠の中で、指定座標を固定し、直前の収束構造から残りの自由度を最適化する。
 `Geom=Connectivity`の接続表は1始まりの原子番号で保存するが、最適化の拘束には変換しない。
 `%chk`はラベル、`%mem`・`%nprocshared`は要求値として表示するだけで、ファイルや資源を割り当てない。
-Freq・Scan・5D・外部ファイル参照などの未対応指定は非ゼロ終了とし、別条件に置換しない。
+5D、ScanとFreqの組み合わせ、追加拘束、外部ファイル参照などは受け付けず、別条件に置換しない。
 
 ## 開発チェック
 
@@ -126,9 +149,8 @@ pnpm check
 
 [Makefile](Makefile)からも`make check`、`make golint`、`make gofmt`などで実行できる。
 TypeScriptは型付きESLintと互換性のある6.0.3に固定し、[web/tsconfig.json](web/tsconfig.json)で
-ブラウザー用の型・Bundler解決を指定する。Webpack導入時も型チェックは別コマンドとして残す。
-TSソースがまだ存在しない場合は、設定だけを検証して`SKIP`を表示する。
-最初のTS実装から型検査が有効になる。チェックを通すための空ソースは作らない。
+ブラウザー用の型・Bundler解決を指定する。`pnpm build` は型チェックのあとにWebpackで
+Chart.js・3Dmol.jsを含むScan画面をビルドする。Goはビルド時にローカル配信用のアセットを埋め込む。
 
 ### Goの整形とlintを競合させない
 

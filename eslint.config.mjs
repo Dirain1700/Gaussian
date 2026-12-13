@@ -5,7 +5,7 @@ import globals from "globals";
 import tseslint from "typescript-eslint";
 
 export default defineConfig([
-    globalIgnores([".runtime/**", "experiments/**", "**/dist/**", "**/vendor/**"]),
+    globalIgnores([".runtime/**", "experiments/**", "**/dist/**", "**/vendor/**", "internal/httpui/assets/scan.js"]),
     {
         files: ["**/*.{js,mjs,cjs}"],
         extends: [js.configs.recommended],

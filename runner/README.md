@@ -1,6 +1,6 @@
-# 計算ランナー（v1）
+# 計算ランナー（v1・v2）
 
-ジョブ受付・エンジン選択は呼出側が担当する。登録時に選んだエンジン、版、数値条件の組を calculation.json に固定し、その**保存バイト列**の SHA256 を段階要求に入れる。別エンジンを実装する際も同じ外側の要求・結果・manifestを使い、該当ランナーへ明示的に振り分ける。プロファイル名はエンジン・版との組で解釈する。ORCA、Freq、Scanはまだ実装していない。エンジンの推定・自動置換はしない。
+ジョブ受付・エンジン選択は呼出側が担当する。登録時に選んだエンジン、版、数値条件の組を calculation.json に固定し、その**保存バイト列**の SHA256 を段階要求に入れる。プロファイル名はエンジン・版との組で解釈する。実装するエンジンはPsi4 1.11のみ。エンジンの推定・自動置換はしない。
 
 プロジェクトルートで専用環境のPythonから、次のように1段階を起動する（親ディレクトリは既存、出力先は未作成）。
 
@@ -8,7 +8,7 @@
 .runtime/psi4/bin/python -m runner.psi4_runner request.json calculation.json stage-output
 ```
 
-calculation.json の書式例（座標はÅ）。初期実装は気相・中性閉殻・C/H・Cartesian 6D・固定RKSプロファイルのみ。下記は書式例であり、Gaussian参照との検証に使った分子はエタン。
+v1の calculation.json の書式例（座標はÅ）。v1は従来の中性閉殻・C/H・Cartesian 6D・固定RKSプロファイル。
 
 ```json
 {
@@ -25,7 +25,19 @@ request.json の例。ハッシュ欄は実ファイルの `sha256sum calculatio
 {"schema_version":1,"job_id":"job-1","run_id":"run-1","stage":"opt","calculation_sha256":"<SHA256>"}
 ```
 
-`stage` は `opt`（最適化）または `single_point`（比較診断）。1段階1プロセスで、単体起動時の既定は1スレッド・内部512MiB。ワーカーは登録値を --threads／--memory-mib で渡し、--check-cgroup-mib 指定時はPsi4起動前にcgroup上限を検査する。ジョブ全体の使用量制限・停止・スケジュールは呼出側の責務。任意のPsi4オプションやPythonコードは受け取らない。
+v1の `stage` は `opt` または `single_point`。v2の `closed-shell-cartesian-direct-v2` は
+calculation.json に `task`（`freq`・`opt_freq`・`scan`）と、以下を追加する。
+
+- Freq系：`frequency_derivative`（HFは `analytic_hessian`、B3LYPは `gradient_finite_difference`）。Psi4の微分次数を固定し、実行時に変更しない。
+- Scan：`scan`（`kind`、1始まりの `atoms`、初期値 `start`、増分数 `steps`、刻み `step`）。
+
+v2段階要求は `schema_version: 2`、段階 `opt`・`freq`・`scan_point`、
+`geometry`（Opt後のFreqとScan第2点以降に直前の収束構造、それ以外はnull）、
+`point_index`（0始まり、Scan以外はnull）、`export`（Opt後のFreqだけfalse）を使う。
+結果には点番号・目標値、Freqには波数・取得可能なIR強度と熱化学情報を含める。
+1段階1プロセスで、単体起動時の既定は1スレッド・内部512MiB。
+ワーカーは登録値を --threads／--memory-mib で渡し、--check-cgroup-mib 指定時はPsi4起動前にcgroup上限を検査する。
+ジョブ全体の制限・停止・段階順序はGoの責務。任意のPsi4オプションやPythonコードは受け取らない。
 
 - 入力・条件不一致、または既存出力先は終了コード2。既存結果を上書きしない。
 - 計算失敗は終了コード1。書込可能なら result.json に理由を残す。

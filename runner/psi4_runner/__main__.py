@@ -39,6 +39,7 @@ def main():
 
     # Psi4 may create auxiliary files relative to cwd and reads thread settings at import.
     os.chdir(output)
+    os.environ["TMPDIR"] = str(output)
     for key in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
         os.environ[key] = str(args.threads)
     identity = req.identity()
@@ -50,8 +51,9 @@ def main():
         return 1
     write_json(output / "manifest.json", {**identity, "artifacts": artifacts})
     write_json(output / "result.json", {**identity, **outcome, "manifest": "manifest.json",
-                                       "export_status": "complete" if all(a["status"] == "written"
-                                                                         for a in artifacts) else "incomplete"})
+                                       "export_status": ("not_requested" if not req.export else
+                                                         "complete" if all(a["status"] == "written"
+                                                                           for a in artifacts) else "incomplete")})
     return 0
 
 

@@ -2,12 +2,15 @@ package httpui
 
 import (
 	"bytes"
-	"gaussian/internal/config"
+	"context"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"gaussian/internal/config"
+	"gaussian/internal/jobs"
 )
 
 // A nil store makes it a test failure if rejected input ever reaches persistence.
@@ -23,7 +26,7 @@ func TestRejectedUpload(t *testing.T) {
 		{"size", "/api/v1/drafts", "a.gjf", strings.Repeat("x", 129), false, 413, "too_large"},
 		{"empty", "/api/v1/drafts", "a.gjf", "", false, 400, "missing_input"},
 		{"extension", "/api/v1/drafts", "a.txt", good, false, 415, "extension"},
-		{"condition", "/api/v1/drafts", "a.GJF", strings.Replace(good, "opt", "freq", 1), false, 422, `"line":1,"keyword":"freq"`},
+		{"condition", "/api/v1/drafts", "a.GJF", strings.Replace(good, "opt", "freq=readfc", 1), false, 422, `"line":1,"keyword":"freq=readfc"`},
 		{"csrf", "/drafts", "a.gjf", good, false, 403, "フォーム"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -56,6 +59,32 @@ func TestRejectedUpload(t *testing.T) {
 				t.Fatalf("%d %s", w.Code, w.Body.String())
 			}
 		})
+	}
+}
+
+type resultStore struct {
+	Store
+	job jobs.Receipt
+}
+
+func (s resultStore) Job(context.Context, string) (jobs.Receipt, error) {
+	return s.job, nil
+}
+
+func TestFrequencyPageDistinguishesUnavailableAndZeroIR(t *testing.T) {
+	const id = "00000000-0000-4000-8000-000000000001"
+	zero := 0.0
+	store := resultStore{job: jobs.Receipt{ID: id, Stage: "freq", State: "succeeded", Outcome: &jobs.Outcome{
+		Frequency: &jobs.Frequency{Imaginary: 1, Modes: []jobs.Mode{{Wavenumber: -100}, {Wavenumber: 800, IR: &zero}}},
+	}}}
+	r := httptest.NewRequest("GET", "/jobs/"+id, nil)
+	w := httptest.NewRecorder()
+	New(store, 128, 0, config.Worker{}).ServeHTTP(w, r)
+	html := w.Body.String()
+	if w.Code != 200 || !strings.Contains(html, "虚振動が 1 個") ||
+		!strings.Contains(html, "<td>-100.0000</td><td>未取得</td>") ||
+		!strings.Contains(html, "<td>800.0000</td><td>0.0000</td>") {
+		t.Fatalf("%d: %s", w.Code, html)
 	}
 }
 

@@ -6,13 +6,14 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/subtle"
-	_ "embed"
+	"embed"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"html/template"
 	"io"
+	"io/fs"
 	"log"
 	"mime"
 	"net/http"
@@ -32,6 +33,8 @@ type Store interface {
 	Get(context.Context, string) (jobs.Draft, error)
 	Submit(context.Context, jobs.Confirmation, string, int) (string, bool, error)
 	Job(context.Context, string) (jobs.Receipt, error)
+	Points(context.Context, string) ([]jobs.ScanPoint, error)
+	Point(context.Context, string, int) (jobs.ScanPoint, error)
 }
 type Server struct {
 	settings config.Worker
@@ -41,13 +44,35 @@ type Server struct {
 	template *template.Template
 }
 
-//go:embed pages.gohtml
-var pages string
+//go:embed pages.gohtml assets
+var files embed.FS
 
 func New(store Store, limit int64, lifetime time.Duration, settings config.Worker) http.Handler {
-	s := &Server{settings, store, limit, lifetime, template.Must(template.New("pages").Parse(pages))}
+	pages := template.New("pages").Funcs(template.FuncMap{"formatIR": formatIR})
+	s := &Server{settings, store, limit, lifetime, template.Must(pages.ParseFS(files, "pages.gohtml"))}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", s.home)
+	static, err := fs.Sub(files, "assets")
+	if err != nil {
+		panic(err)
+	}
+	mux.Handle("GET /assets/", http.StripPrefix("/assets/", http.FileServerFS(static)))
+	mux.HandleFunc("GET /api/v1/jobs/{id}/points", s.scanData)
+	mux.HandleFunc("GET /api/v1/jobs/{id}/{format}", func(w http.ResponseWriter, r *http.Request) {
+		if r.PathValue("format") != "scan.csv" {
+			http.NotFound(w, r)
+			return
+		}
+		s.scanData(w, r)
+	})
+	mux.HandleFunc("GET /api/v1/jobs/{id}/points/{index}/{format}", func(w http.ResponseWriter, r *http.Request) {
+		switch r.PathValue("format") {
+		case "structure", "structure.xyz":
+			s.pointStructure(w, r)
+		default:
+			http.NotFound(w, r)
+		}
+	})
 	for _, prefix := range []string{"", "/api/v1"} {
 		mux.HandleFunc("POST "+prefix+"/drafts", s.upload)
 		mux.HandleFunc("GET "+prefix+"/drafts/{id}", s.preview)
@@ -62,11 +87,18 @@ func New(store Store, limit int64, lifetime time.Duration, settings config.Worke
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
-		w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
+		w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; img-src 'self' data:; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
 		ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
 		defer cancel()
 		protected.ServeHTTP(w, r.WithContext(ctx))
 	})
+}
+
+func formatIR(value *float64) string {
+	if value == nil {
+		return "未取得"
+	}
+	return fmt.Sprintf("%.4f", *value)
 }
 
 type view struct {

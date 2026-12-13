@@ -8,3 +8,5 @@ pnpm-lock.yaml
 .env*
 AGENTS.md
 timer.dat
+
+/internal/httpui/assets/scan.js*

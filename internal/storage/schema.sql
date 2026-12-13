@@ -31,3 +31,13 @@ ALTER TABLE gaussian_jobs ADD COLUMN IF NOT EXISTS finished_at timestamptz;
 ALTER TABLE gaussian_jobs ADD COLUMN IF NOT EXISTS outcome jsonb;
 CREATE UNIQUE INDEX IF NOT EXISTS gaussian_single_running ON gaussian_jobs(state) WHERE state='running';
 CREATE INDEX IF NOT EXISTS gaussian_fifo ON gaussian_jobs(created_at,id) WHERE state='queued';
+
+CREATE TABLE IF NOT EXISTS gaussian_scan_points (
+    job_id uuid NOT NULL REFERENCES gaussian_jobs(id),
+    point_index int NOT NULL CHECK (point_index >= 0),
+    target double precision NOT NULL,
+    actual double precision NOT NULL,
+    energy_eh double precision NOT NULL,
+    atoms jsonb NOT NULL,
+    PRIMARY KEY (job_id, point_index)
+);

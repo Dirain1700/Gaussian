@@ -52,3 +52,40 @@ func (s *Store) Finish(ctx context.Context, w jobs.Work, out jobs.Outcome) error
 	}
 	return err
 }
+
+func (s *Store) RecordOutcome(ctx context.Context, w jobs.Work, out jobs.Outcome) error {
+	tag, err := s.pool.Exec(ctx, `UPDATE gaussian_jobs SET outcome=$3 WHERE id=$1 AND run_id=$2 AND state='running'`, w.ID, w.RunID, out)
+	if err == nil && tag.RowsAffected() != 1 {
+		return errors.New("run no longer owns job")
+	}
+	return err
+}
+
+func (s *Store) RecordPoint(ctx context.Context, w jobs.Work, p jobs.ScanPoint) error {
+	_, err := s.pool.Exec(ctx, `INSERT INTO gaussian_scan_points(job_id,point_index,target,actual,energy_eh,atoms)
+        SELECT id,$3,$4,$5,$6,$7 FROM gaussian_jobs WHERE id=$1 AND run_id=$2 AND state='running'
+        ON CONFLICT (job_id,point_index) DO NOTHING`, w.ID, w.RunID, p.Index, p.Target, p.Actual, p.Energy, p.Atoms)
+	return err
+}
+
+func (s *Store) Points(ctx context.Context, id string) ([]jobs.ScanPoint, error) {
+	rows, err := s.pool.Query(ctx, `SELECT point_index,target,actual,energy_eh FROM gaussian_scan_points
+        WHERE job_id=$1 ORDER BY point_index`, id)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (p jobs.ScanPoint, err error) {
+		err = row.Scan(&p.Index, &p.Target, &p.Actual, &p.Energy)
+		return
+	})
+}
+
+func (s *Store) Point(ctx context.Context, id string, index int) (jobs.ScanPoint, error) {
+	p := jobs.ScanPoint{Index: index}
+	err := s.pool.QueryRow(ctx, `SELECT target,actual,energy_eh,atoms FROM gaussian_scan_points
+        WHERE job_id=$1 AND point_index=$2`, id, index).Scan(&p.Target, &p.Actual, &p.Energy, &p.Atoms)
+	if errors.Is(err, pgx.ErrNoRows) {
+		err = jobs.ErrMissing
+	}
+	return p, err
+}

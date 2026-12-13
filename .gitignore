@@ -8,3 +8,5 @@ __pycache__/
 node_modules/
 **/dist/
 *.tsbuildinfo
+/internal/httpui/assets/scan.js
+/internal/httpui/assets/scan.js.LICENSE.txt

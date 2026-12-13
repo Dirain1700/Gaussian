@@ -27,6 +27,7 @@ type Draft struct {
 	Atoms           []Atom `json:"atoms"`
 	Connectivity    []Bond `json:"connectivity,omitempty"`
 	HasConnectivity bool   `json:"has_connectivity"`
+	Scan            *Scan  `json:"scan,omitempty"`
 	Link0           Link0  `json:"link0"`
 }
 
@@ -108,6 +109,12 @@ func ParseGJF(raw []byte) (*Draft, error) {
 		}
 		p.skipBlank()
 	}
+	if d.Stage == "scan" {
+		if err := p.scan(&d); err != nil {
+			return nil, err
+		}
+		p.skipBlank()
+	}
 	if p.pos < len(p.lines) {
 		return nil, p.fail("unsupported additional section")
 	}
@@ -174,6 +181,7 @@ func (p *parser) route(d *Draft) error {
 		return p.fail("expected route starting with #")
 	}
 	seen := map[string]bool{}
+	opt, freq, sp, mod := false, false, false, false
 	for p.line() != "" {
 		line := p.line()
 		if p.pos == first {
@@ -183,24 +191,42 @@ func (p *parser) route(d *Draft) error {
 			}
 		}
 		for _, word := range strings.Fields(strings.ToLower(line)) {
+			if word == "opt=(modredundant)" {
+				word = "opt=modredundant"
+			}
 			if seen[word] {
 				return p.fail("duplicate route keyword: " + word)
 			}
 			seen[word] = true
 			switch word {
-			case "b3lyp/6-31g(d)", "rb3lyp/6-31g(d)":
+			case "b3lyp/6-31g(d)", "rb3lyp/6-31g(d)", "b3lyp/6-31g", "rb3lyp/6-31g", "hf/6-31g(d)", "rhf/6-31g(d)":
 				if d.Method != "" {
 					return p.fail("multiple methods")
 				}
-				d.Method, d.Basis = "B3LYP", "6-31G(d)"
-			case "opt", "sp":
-				if d.Stage != "" {
+				method, basis, _ := strings.Cut(strings.TrimPrefix(word, "r"), "/")
+				d.Method = strings.ToUpper(method)
+				d.Basis = "6-31G"
+				if strings.HasSuffix(basis, "(d)") {
+					d.Basis += "(d)"
+				}
+			case "opt", "opt=modredundant":
+				if sp || opt {
 					return p.fail("multiple job types")
 				}
-				d.Stage = "single_point"
-				if word == "opt" {
-					d.Stage = "opt"
+				opt, mod = true, word != "opt"
+				if mod && freq {
+					return p.fail("Scan with Freq is unsupported")
 				}
+			case "sp":
+				if opt || freq {
+					return p.fail("multiple job types")
+				}
+				sp = true
+			case "freq":
+				if sp || mod {
+					return p.fail("Freq cannot be combined with SP or Scan")
+				}
+				freq = true
 			case "6d", "7f": // This basis has d functions but no f functions.
 			case "geom=connectivity":
 				d.HasConnectivity = true
@@ -211,10 +237,22 @@ func (p *parser) route(d *Draft) error {
 		p.pos++
 	}
 	if d.Method == "" {
-		return &Diagnostic{Line: first + 1, Message: "expected B3LYP/6-31G(d)"}
+		return &Diagnostic{Line: first + 1, Message: "expected B3LYP/6-31G(d), B3LYP/6-31G for Scan, or HF/6-31G(d) for Freq"}
 	}
-	if d.Stage == "" {
+	switch {
+	case mod:
+		d.Stage = "scan"
+	case opt && freq:
+		d.Stage = "opt_freq"
+	case opt:
+		d.Stage = "opt"
+	case freq:
+		d.Stage = "freq"
+	default:
 		d.Stage = "single_point"
+	}
+	if (d.Method == "HF" && d.Stage != "freq") || (d.Basis == "6-31G" && !mod) {
+		return &Diagnostic{Line: first + 1, Message: "this method and basis are not supported for the requested task"}
 	}
 	// Gaussian's default for this Pople basis is Cartesian d.
 	d.Angular, d.Units = "6D", "angstrom"
@@ -249,13 +287,20 @@ func (p *parser) geometry(d *Draft) error {
 		}
 		atom := Atom{Element: strings.ToUpper(fields[0])}
 		switch atom.Element {
-		case "H":
-			electrons++
-		case "C":
-			electrons += 6
+		case "H", "C":
+		case "O":
+			if d.Stage != "freq" && d.Stage != "opt_freq" {
+				return p.fail("oxygen is only supported for Freq and Opt+Freq")
+			}
+		case "CL":
+			if d.Method != "B3LYP" || (d.Stage != "freq" && d.Stage != "opt_freq" && d.Stage != "scan") {
+				return p.fail("chlorine is only supported for B3LYP Freq, Opt+Freq and Scan")
+			}
+			atom.Element = "Cl"
 		default:
-			return p.fail("only C and H are supported")
+			return p.fail("unsupported element")
 		}
+		electrons += atomicNumber(atom.Element)
 		for i := range atom.XYZ {
 			v, ok := number(fields[i+1])
 			if !ok {
@@ -273,6 +318,41 @@ func (p *parser) geometry(d *Draft) error {
 		return &Diagnostic{Line: p.pos, Message: "odd electron count for singlet"}
 	}
 	return nil
+}
+
+func atomicNumber(element string) int {
+	switch element {
+	case "H":
+		return 1
+	case "C":
+		return 6
+	case "O":
+		return 8
+	case "Cl":
+		return 17
+	default:
+		return 0
+	}
+}
+
+// BasisFunctions returns the Cartesian count for the supported Pople bases.
+func BasisFunctions(element, basis string) int {
+	switch element {
+	case "H":
+		return 2
+	case "C", "O":
+		if basis == "6-31G" {
+			return 9
+		}
+		return 15
+	case "Cl":
+		if basis == "6-31G" {
+			return 13
+		}
+		return 19
+	default:
+		return 0
+	}
 }
 
 func (p *parser) bonds(d *Draft) error {
