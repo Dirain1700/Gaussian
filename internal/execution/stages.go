@@ -112,9 +112,9 @@ func (p stagePlan) runStage(dir, output string, calc jobs.Calculation, stage str
 		"calculation_sha256": p.Hash, "stage": stage, "point_index": point, "geometry": geometry, "export": export}); err != nil {
 		return jobs.Outcome{}, err
 	}
-	r := p.Resources
-	cmd := exec.Command(p.Python, "-E", "-s", "-m", "runner.psi4_runner", request, filepath.Join(dir, "calculation.json"), outDir,
-		"--threads", strconv.Itoa(r.Cores), "--memory-mib", strconv.Itoa(r.InternalMiB), "--check-cgroup-mib", strconv.Itoa(r.MemoryMiB))
+	args := []string{"-E", "-s", "-m", "runner.psi4_runner", request, filepath.Join(dir, "calculation.json"), outDir}
+	args = append(args, runnerResourceArgs(p.Resources)...)
+	cmd := exec.Command(p.Python, args...)
 	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
 	if err := cmd.Run(); err != nil {
 		return jobs.Outcome{}, err
@@ -124,6 +124,11 @@ func (p stagePlan) runStage(dir, output string, calc jobs.Calculation, stage str
 		return out, errors.New(out.Message)
 	}
 	return out, nil
+}
+
+func runnerResourceArgs(r jobs.Resources) []string {
+	return []string{"--threads", strconv.Itoa(r.Threads()), "--memory-mib", strconv.Itoa(r.InternalMiB),
+		"--check-cgroup-cores", strconv.Itoa(r.Cores), "--check-cgroup-mib", strconv.Itoa(r.MemoryMiB)}
 }
 
 // runProgress reads each published point at most once per supervisor lifetime.

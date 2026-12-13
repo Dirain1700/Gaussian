@@ -10,6 +10,13 @@ from .request import Request
 from .tasks import compute
 
 
+def within_cgroup_limits(group, cores, memory_mib):
+    quota, period = (group / "cpu.max").read_text().split()
+    return (quota != "max" and int(quota) <= cores * int(period)
+            and (group / "memory.max").read_text().strip() == str(memory_mib * 1024**2)
+            and (group / "memory.swap.max").read_text().strip() == "0")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("request", type=Path)
@@ -17,18 +24,21 @@ def main():
     parser.add_argument("output", type=Path, help="new stage directory; never overwritten")
     parser.add_argument("--threads", type=int, default=1)
     parser.add_argument("--memory-mib", type=int, default=512)
+    parser.add_argument("--check-cgroup-cores", type=int)
     parser.add_argument("--check-cgroup-mib", type=int)
     args = parser.parse_args()
     if not 1 <= args.threads <= 1024 or args.memory_mib < 250:
         parser.error("invalid runner resource settings")
+    cores = args.threads  # Older workers used the same value for the quota and thread count.
+    if args.check_cgroup_cores is not None:
+        cores = args.check_cgroup_cores
+        if not 1 <= cores <= 1024 or args.check_cgroup_mib is None:
+            parser.error("invalid cgroup CPU limit")
     if args.check_cgroup_mib is not None:
         # Refuse to import Psi4 if the service manager did not delegate the controllers.
         group = next(line[3:] for line in Path("/proc/self/cgroup").read_text().splitlines() if line.startswith("0::"))
         cg = Path("/sys/fs/cgroup") / group.lstrip("/")
-        quota, period = (cg / "cpu.max").read_text().split()
-        if (quota == "max" or int(quota) > args.threads * int(period)
-                or (cg / "memory.max").read_text().strip() != str(args.check_cgroup_mib * 1024**2)
-                or (cg / "memory.swap.max").read_text().strip() != "0"):
+        if not within_cgroup_limits(cg, cores, args.check_cgroup_mib):
             parser.error("required cgroup limits not applied")
     try:
         req = Request.read(args.request, args.calculation)

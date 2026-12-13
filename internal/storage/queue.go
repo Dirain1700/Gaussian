@@ -35,7 +35,8 @@ func (s *Store) Next(ctx context.Context, owner string, budget jobs.Resources) (
 	}
 	if !resume {
 		r := w.Confirmation.Resources
-		if r.Cores > budget.Cores || r.MemoryMiB > budget.MemoryMiB || r.InternalMiB > budget.InternalMiB {
+		if r.Cores > budget.Cores || r.Threads() > budget.Threads() ||
+			r.MemoryMiB > budget.MemoryMiB || r.InternalMiB > budget.InternalMiB {
 			return jobs.Work{}, false, fmt.Errorf("queued job %s exceeds current worker budget; retaining confirmed settings", w.ID)
 		}
 		err = tx.QueryRow(ctx, `UPDATE gaussian_jobs SET state='running',started_at=now(),run_id=gen_random_uuid(),execution_owner=$2 WHERE id=$1 RETURNING run_id::text`, w.ID, owner).Scan(&w.RunID)

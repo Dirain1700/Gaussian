@@ -25,6 +25,8 @@ func (s *Store) ListJobs(ctx context.Context, state string, before *string, limi
 			coalesce(d.preview #>> '{conditions,title}', ''),
 			coalesce(d.preview #>> '{conditions,stage}', ''),
 			coalesce((p.confirmation #>> '{effective_resources,cores}')::int, 0),
+			coalesce(nullif((p.confirmation #>> '{effective_resources,engine_threads}')::int, 0),
+				(p.confirmation #>> '{effective_resources,cores}')::int, 0),
 			coalesce((p.confirmation #>> '{effective_resources,job_memory_mib}')::int, 0),
 			coalesce((d.preview #>> '{conditions,scan,steps}')::int + 1, 0),
 			CASE WHEN d.preview #>> '{conditions,stage}' = 'scan'
@@ -37,7 +39,7 @@ func (s *Store) ListJobs(ctx context.Context, state string, before *string, limi
 	}
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (item jobs.ListEntry, err error) {
 		err = row.Scan(&item.ID, &item.Created, &item.State, &item.Filename, &item.Title, &item.Stage,
-			&item.Cores, &item.MemoryMiB, &item.ScanTotal, &item.ScanCompleted)
+			&item.Cores, &item.EngineThreads, &item.MemoryMiB, &item.ScanTotal, &item.ScanCompleted)
 		return
 	})
 }

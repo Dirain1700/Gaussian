@@ -36,7 +36,8 @@ v2段階要求は `schema_version: 2`、段階 `opt`・`freq`・`scan_point`、
 `point_index`（0始まり、Scan以外はnull）、`export`（Opt後のFreqだけfalse）を使う。
 結果には点番号・目標値、Freqには波数・取得可能なIR強度と熱化学情報を含める。
 1段階1プロセスで、単体起動時の既定は1スレッド・内部512MiB。
-ワーカーは登録値を --threads／--memory-mib で渡し、--check-cgroup-mib 指定時はPsi4起動前にcgroup上限を検査する。
+ワーカーはエンジン資源を `--threads`／`--memory-mib`、ジョブ全体の上限を `--check-cgroup-cores`／`--check-cgroup-mib` で渡す。
+Psi4起動前にcgroupのCPU・メモリ・スワップ制限を検査する。旧ワーカーのように `--check-cgroup-cores` がない場合は、CPU上限の検査に `--threads` を使う。
 ジョブ全体の制限・停止・段階順序はGoの責務。任意のPsi4オプションやPythonコードは受け取らない。
 
 - 入力・条件不一致、または既存出力先は終了コード2。既存結果を上書きしない。

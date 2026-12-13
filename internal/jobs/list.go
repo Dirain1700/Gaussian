@@ -11,6 +11,7 @@ type ListEntry struct {
 	State         string    `json:"state"`
 	Created       time.Time `json:"created_at"`
 	Cores         int       `json:"cores"`
+	EngineThreads int       `json:"engine_threads"`
 	MemoryMiB     int       `json:"job_memory_mib"`
 	ScanCompleted int       `json:"scan_completed"`
 	ScanTotal     int       `json:"scan_total"`

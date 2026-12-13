@@ -7,6 +7,7 @@ import tempfile
 import unittest
 from unittest.mock import Mock
 
+from runner.psi4_runner.__main__ import within_cgroup_limits
 from runner.psi4_runner.artifacts import export_wavefunction
 from runner.psi4_runner.request import Request
 
@@ -40,6 +41,17 @@ class BoundaryTests(unittest.TestCase):
         calc.write_bytes(calc.read_bytes() + b"\n")
         with self.assertRaisesRegex(ValueError, "sha256 mismatch"):
             Request.read(req, calc)
+
+    def test_cpu_quota_is_checked_against_budget(self):
+        (self.root / "memory.max").write_text(str(1024**3))
+        (self.root / "memory.swap.max").write_text("0")
+        quota = self.root / "cpu.max"
+        quota.write_text("200000 100000")
+        self.assertTrue(within_cgroup_limits(self.root, 2, 1024))
+        quota.write_text("400000 100000")
+        self.assertFalse(within_cgroup_limits(self.root, 2, 1024))
+        quota.write_text("max 100000")
+        self.assertFalse(within_cgroup_limits(self.root, 2, 1024))
 
     def test_no_unknown_options_or_basis_substitution(self):
         for change in (dict(scf_type="df"), dict(angular="5D"), dict(charge=False)):

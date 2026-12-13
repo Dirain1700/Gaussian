@@ -11,7 +11,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -169,8 +168,8 @@ func launch(ctx context.Context, c config.Worker, w jobs.Work, dir, unit string)
 		if err := writeRecord(req, map[string]any{"schema_version": 1, "job_id": w.ID, "run_id": w.RunID, "stage": w.Stage, "calculation_sha256": w.Hash}); err != nil {
 			return err
 		}
-		command = []string{c.Python, "-E", "-s", "-m", "runner.psi4_runner", req, calc, filepath.Join(dir, "stage"),
-			"--threads", strconv.Itoa(r.Cores), "--memory-mib", strconv.Itoa(r.InternalMiB), "--check-cgroup-mib", strconv.Itoa(r.MemoryMiB)}
+		command = []string{c.Python, "-E", "-s", "-m", "runner.psi4_runner", req, calc, filepath.Join(dir, "stage")}
+		command = append(command, runnerResourceArgs(r)...)
 	case "freq", "opt_freq", "scan":
 		exe, err := os.Executable()
 		if err != nil {
@@ -192,8 +191,11 @@ func launch(ctx context.Context, c config.Worker, w jobs.Work, dir, unit string)
 		"--working-directory=" + c.RunnerRoot, "-p", "UMask=0077", "-p", "KillMode=control-group", "-p", "TimeoutStopSec=5s",
 		"-p", fmt.Sprintf("MemoryMax=%dM", r.MemoryMiB), "-p", "MemorySwapMax=0", "-p", fmt.Sprintf("CPUQuota=%d%%", r.Cores*100),
 		"-p", fmt.Sprintf("RuntimeMaxSec=%dh", w.Confirmation.Hours),
-		"-p", "StandardOutput=append:" + filepath.Join(dir, "runner.log"), "-p", "StandardError=inherit",
-		"--"}
+		"-p", "StandardOutput=append:" + filepath.Join(dir, "runner.log"), "-p", "StandardError=inherit"}
+	if c.CPUWeight != 0 {
+		args = append(args, "-p", fmt.Sprintf("CPUWeight=%d", c.CPUWeight))
+	}
+	args = append(args, "--")
 	args = append(args, command...)
 	cmd := exec.CommandContext(ctx, "systemd-run", args...)
 	cmd.Stdout = file

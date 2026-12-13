@@ -31,7 +31,7 @@
         </th>
         <td>
           {{if .Stage}}{{jobStage .Stage}}{{else}}—{{end}}
-          {{if .Cores}}<small class="job-secondary">{{.Cores}} コア{{if .MemoryMiB}} / {{.MemoryMiB}} MiB{{end}}</small>{{end}}
+          {{if .Cores}}<small class="job-secondary">{{.Cores}} vCPU分{{if .EngineThreads}} / {{.EngineThreads}} スレッド{{end}}{{if .MemoryMiB}} / {{.MemoryMiB}} MiB{{end}}</small>{{end}}
         </td>
         <td>
           <span class="job-state" data-state="{{.State}}">{{with jobState .State}}{{.}}{{else}}{{$job.State}}{{end}}</span>

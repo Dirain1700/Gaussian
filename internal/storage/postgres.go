@@ -81,6 +81,7 @@ func (s *Store) Job(ctx context.Context, id string) (jobs.Receipt, error) {
 	return receipt, err
 }
 func (s *Store) Submit(ctx context.Context, c jobs.Confirmation, policy string, maxHours int) (id string, created bool, err error) {
+	c.Resources = c.Resources.WithDefaultThreads()
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return "", false, err
@@ -100,6 +101,7 @@ func (s *Store) Submit(ctx context.Context, c jobs.Confirmation, policy string, 
 	err = tx.QueryRow(ctx, `SELECT j.id::text,j.confirmation FROM gaussian_jobs j LEFT JOIN gaussian_submissions q ON q.job_id=j.id WHERE j.draft_id=$1 OR q.idempotency_key=$2 ORDER BY (q.idempotency_key=$2) DESC NULLS LAST LIMIT 1`, c.DraftID, c.Key).Scan(&id, &previous)
 	if err == nil {
 		previous.Key = c.Key // The same draft with identical conditions is one registration.
+		previous.Resources = previous.Resources.WithDefaultThreads()
 		if previous != c {
 			return "", false, jobs.ErrConflict
 		}
@@ -114,7 +116,8 @@ func (s *Store) Submit(ctx context.Context, c jobs.Confirmation, policy string, 
 	if !time.Now().Before(expires) {
 		return "", false, jobs.ErrExpired
 	}
-	if d.Policy != policy || d.Policy != c.Policy || d.Revision != c.Revision || c.Resources != d.Resources || c.Hours < 1 || c.Hours > maxHours {
+	if d.Policy != policy || d.Policy != c.Policy || d.Revision != c.Revision ||
+		c.Resources != d.Resources.WithDefaultThreads() || c.Hours < 1 || c.Hours > maxHours {
 		return "", false, jobs.ErrConflict
 	}
 	raw, err := d.Calculation()

@@ -28,7 +28,7 @@ func TestJobListShowsScanProgressAndPagesTheSelectedState(t *testing.T) {
 		items[i] = jobs.ListEntry{
 			ID: fmt.Sprintf("00000000-0000-4000-8000-%012d", i+1), Filename: fmt.Sprintf("scan-%d.gjf", i+1),
 			State: "interrupted", Stage: "scan", Created: time.Date(2026, 12, 13, 7, 12, 0, 0, time.UTC),
-			ScanCompleted: 255, ScanTotal: 361, Cores: 1, MemoryMiB: 1024,
+			ScanCompleted: 255, ScanTotal: 361, Cores: 2, EngineThreads: 4, MemoryMiB: 1024,
 		}
 	}
 	items[0].Title = "<script>untrusted title</script>"
@@ -44,7 +44,7 @@ func TestJobListShowsScanProgressAndPagesTheSelectedState(t *testing.T) {
 	for _, want := range []string{
 		`href="/jobs/00000000-0000-4000-8000-000000000001">scan-1.gjf</a>`,
 		`value="interrupted" selected>中断</option>`, "&lt;script&gt;untrusted title&lt;/script&gt;",
-		"255 / 361 点収束", "1 コア / 1024 MiB", "2026-12-13 07:12",
+		"255 / 361 点収束", "2 vCPU分 / 4 スレッド / 1024 MiB", "2026-12-13 07:12",
 		`href="/jobs?before=00000000-0000-4000-8000-000000000020&amp;state=interrupted"`,
 	} {
 		if w.Code != http.StatusOK || !strings.Contains(body, want) {

@@ -26,7 +26,7 @@ body{font:1rem/1.6 system-ui,sans-serif;background:#f5f7f8;color:#152b34;margin:
 {{with .Input.Scan}}<dt>緩和Scan</dt><dd>{{.Kind}} {{range .Atoms}}{{.}} {{end}}／初期値 {{printf "%.8f" .Start}}、終点 {{printf "%.8f" (.Target .Steps)}}、刻み {{.Step}}（{{.Unit}}）。初期点と {{.Steps}} 増分を計算します。</dd>{{end}}
 <dt>分子</dt><dd>{{len .Input.Atoms}} 原子（{{range .Input.Atoms}}{{.Element}} {{end}}）／電荷 {{.Input.Charge}}／多重度 {{.Input.Multiplicity}}／座標 Å</dd>
 <dt>入力で要求した資源</dt><dd>CPU：{{with .Input.Link0.Processors}}{{.}}{{else}}指定なし{{end}}、メモリ：{{with .Input.Link0.Memory}}{{.}}{{else}}指定なし{{end}}</dd>
-<dt>適用する資源</dt><dd>CPU {{.Resources.Cores}} コア、ジョブ全体 {{.Resources.MemoryMiB}} MiB、Psi4内部 {{.Resources.InternalMiB}} MiB</dd>
+<dt>適用する資源</dt><dd>CPU上限 {{.Resources.Cores}} vCPU分、Psi4 {{.Resources.Threads}} スレッド、ジョブ全体 {{.Resources.MemoryMiB}} MiB、Psi4内部 {{.Resources.InternalMiB}} MiB</dd>
 </dl>{{if .Input.HasConnectivity}}<p>接続表は保存しますが、Gaussianの内座標生成や拘束には使いません。</p>{{end}}
 {{with .Input.Link0.Checkpoint}}<p>%chk は入力ラベルです。このパスから読み書きしません。</p>{{end}}
 <p>計算ログはPsi4形式です。</p>
@@ -36,6 +36,7 @@ body{font:1rem/1.6 system-ui,sans-serif;background:#f5f7f8;color:#152b34;margin:
 <input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="draft_id" value="{{.ID}}">
 <input type="hidden" name="idempotency_key" value="{{$.Key}}"><input type="hidden" name="revision" value="{{.Revision}}">
 <input type="hidden" name="conditions_version" value="{{.Policy}}"><input type="hidden" name="cores" value="{{.Resources.Cores}}">
+<input type="hidden" name="engine_threads" value="{{.Resources.Threads}}">
 <input type="hidden" name="job_memory_mib" value="{{.Resources.MemoryMiB}}"><input type="hidden" name="engine_memory_mib" value="{{.Resources.InternalMiB}}">
 <label for="hours">実行時間上限（時間）</label><input name="time_limit_hours" id="hours" type="number" min="1" max="{{$.MaxHours}}" value="{{.Hours}}" required>
 <p>登録したジョブはワーカーが順番に実行します。</p><button>この条件で登録</button></form>

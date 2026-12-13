@@ -28,9 +28,10 @@ const StagedProfile = "closed-shell-cartesian-direct-v2"
 const MaxHours = 168
 
 type Resources struct {
-	Cores       int `json:"cores"`
-	MemoryMiB   int `json:"job_memory_mib"`
-	InternalMiB int `json:"engine_memory_mib"`
+	Cores         int `json:"cores"`
+	EngineThreads int `json:"engine_threads,omitempty"`
+	MemoryMiB     int `json:"job_memory_mib"`
+	InternalMiB   int `json:"engine_memory_mib"`
 }
 type Original struct {
 	Name   string `json:"name"`
@@ -69,7 +70,7 @@ func NewDraft(name string, raw []byte, parsed *input.Draft, expires time.Time, r
 	}
 	return Draft{Revision: 1, Policy: policy, Expires: expires, Original: Original{name, len(raw), fmt.Sprintf("%x", sha256.Sum256(raw))},
 		Input: parsed, Engine: "psi4", Version: "1.11", Profile: profile, Derivative: derivative,
-		Resources: resources, Hours: hours, Diagnostics: []string{}, CanSubmit: true}
+		Resources: resources.WithDefaultThreads(), Hours: hours, Diagnostics: []string{}, CanSubmit: true}
 }
 
 type Confirmation struct {
@@ -121,7 +122,21 @@ type Receipt struct {
 }
 
 func (r Resources) Valid() bool {
-	return r.Cores >= 1 && r.Cores <= 1024 && r.InternalMiB >= 250 && r.MemoryMiB > r.InternalMiB && r.MemoryMiB <= 1<<30
+	return r.Cores >= 1 && r.Cores <= 1024 && r.EngineThreads >= 0 && r.EngineThreads <= 1024 &&
+		r.InternalMiB >= 250 && r.MemoryMiB > r.InternalMiB && r.MemoryMiB <= 1<<30
+}
+
+// Threads keeps the engine thread count of jobs and configurations predating engine_threads.
+func (r Resources) Threads() int {
+	if r.EngineThreads == 0 {
+		return r.Cores
+	}
+	return r.EngineThreads
+}
+
+func (r Resources) WithDefaultThreads() Resources {
+	r.EngineThreads = r.Threads()
+	return r
 }
 
 // Work is the immutable input of an already claimed job. Only one job can be running.
