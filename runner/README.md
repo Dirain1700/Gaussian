@@ -2,6 +2,91 @@
 
 ジョブ受付・エンジン選択は呼出側が担当する。登録時に選んだエンジン、版、数値条件の組を calculation.json に固定し、その**保存バイト列**の SHA256 を段階要求に入れる。プロファイル名はエンジン・版との組で解釈する。実装するエンジンはPsi4 1.11のみ。エンジンの推定・自動置換はしない。
 
+## 専用Python環境のセットアップ
+
+Linux x86_64（Ubuntu 24.04のWSL2で検証）で、リポジトリールートから実行する。
+[ロックファイル](psi4-linux-64.lock) は検証したconda-forgeのパッケージとSHA-256を固定している。
+Psi4 1.11・Python 3.12に加え、OptKingとQCEngineも同じ組み合わせで入る。
+環境とパッケージキャッシュ用に数GiBのディスク空き容量が必要。既存のPython環境やシェル初期化ファイルは変更しない。
+
+Micromambaがない場合は、[公式の2.10.0リリース](https://github.com/mamba-org/micromamba-releases/releases/expanded_assets/2.10.0-0)から配置する。すでにインストール済みならこの手順は不要。
+
+```sh
+(
+    set -eu
+    mkdir -p .runtime/micromamba/bin
+    download=$(mktemp -d .runtime/micromamba/.download.XXXXXX)
+    trap 'rm -rf -- "$download"' EXIT
+    curl --fail --location --retry 3 \
+        https://github.com/mamba-org/micromamba-releases/releases/download/2.10.0-0/micromamba-linux-64 \
+        --output "$download/micromamba"
+    printf '%s  %s\n' '701f39c06f8e6a670a0e186c8479b9e5c0502a2f0cda6cef65d83bdd2875e8bd' \
+        "$download/micromamba" | sha256sum --check -
+    install -m 755 "$download/micromamba" .runtime/micromamba/bin/micromamba
+)
+```
+
+次に専用環境を作る。
+
+```sh
+bash runner/setup-psi4.sh
+```
+
+スクリプトは `.runtime/micromamba/bin/micromamba`、次にPATH上のMicromambaを探す。
+別の場所にある場合は `MICROMAMBA=/path/to/micromamba` を指定できる。
+成功するとPsi4 1.11の読込とランナーの単体テストを確認し、`.runtime/psi4/bin/python` を表示する。
+すでに環境がある場合は上書きしない。別環境を作るなら `bash runner/setup-psi4.sh .runtime/psi4-next` のように未作成のディレクトリーを渡す。
+失敗して環境が一部だけ作られた場合は、別の新しいディレクトリーを指定してやり直す。
+Conda環境は作成先に依存するため、作成後にディレクトリーを移動しない。
+
+### 実際に1回計算して確認する
+
+同じくリポジトリールートから実行する。別の場所にインストールした場合は最初の `runner_python` を置き換える。
+原本・DB・既存ジョブに触れず、H₂の単一点計算とFCHK・NPYの出力を確認する。
+
+```sh
+runner_python="$PWD/.runtime/psi4/bin/python"
+check=$(mktemp -d "$PWD/.runtime/psi4-check.XXXXXX")
+"$runner_python" -E -s - "$check" <<'PY'
+import hashlib
+import json
+from pathlib import Path
+import subprocess
+import sys
+
+work = Path(sys.argv[1])
+calculation = work / "calculation.json"
+raw = json.dumps({
+    "engine": "psi4", "engine_version": "1.11", "profile": "rks-b3lyp-6d-direct-v1",
+    "method": "B3LYP", "basis": "6-31G(d)", "angular": "6D",
+    "charge": 0, "multiplicity": 1, "units": "angstrom",
+    "atoms": [{"element": "H", "xyz": [0, 0, z]} for z in (0, 0.74)],
+}).encode()
+calculation.write_bytes(raw)
+request = work / "request.json"
+request.write_text(json.dumps({
+    "schema_version": 1, "job_id": "setup-check", "run_id": "setup-check",
+    "stage": "single_point", "calculation_sha256": hashlib.sha256(raw).hexdigest(),
+}), encoding="utf-8")
+output = work / "stage"
+subprocess.run([sys.executable, "-E", "-s", "-m", "runner.psi4_runner",
+                str(request), str(calculation), str(output)], check=True)
+result = json.loads((output / "result.json").read_text())
+if result["compute_status"] != "converged" or result["export_status"] != "complete":
+    raise SystemExit(f"計算またはFCHK・NPY出力を確認できません: {output}")
+print(f"計算・FCHK・NPYを確認: {output}")
+PY
+```
+
+この単体試験はGoワーカーやcgroup制限の検証ではない。
+既定の場所に作成した環境は [worker.json](../worker.json) を変更せず使える。
+別の場所に作成した場合は `python` にその環境の `bin/python` を指定する。
+VPSへ事前ビルドしたバイナリを配置する場合も、`runner_root` には `runner/psi4_runner` を含むディレクトリーを指定する。
+実際のワーカーにはLinuxのsystemdユーザーマネージャーとcgroup v2が必要。
+起動とDB設定は [アプリの手順](../README.md#登録した計算を実行する) を参照。
+
+## ランナーの直接起動とJSON契約
+
 プロジェクトルートで専用環境のPythonから、次のように1段階を起動する（親ディレクトリは既存、出力先は未作成）。
 
 ```sh
