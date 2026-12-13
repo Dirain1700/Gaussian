@@ -4,7 +4,11 @@
 <link rel="stylesheet" href="/assets/job.css">
 <style>
 body{font:1rem/1.6 system-ui,sans-serif;background:#f5f7f8;color:#152b34;margin:0}main{background:white;max-width:46rem;margin:2rem auto;padding:clamp(1rem,4vw,2.5rem);border-top:4px solid #216a68;overflow-wrap:anywhere}h1{font-size:1.6rem}label{display:block;font-weight:600;margin-top:1rem}button,select,input{font:inherit;max-width:100%;box-sizing:border-box}button{margin-top:1rem;background:#185f60;color:white;border:0;border-radius:.3rem;padding:.65rem 1rem;cursor:pointer}dt{font-weight:600}dd{margin:0 0 .6rem}a{color:#185f60}
-</style><main>{{end}}
+</style><main{{if eq . "ジョブ一覧"}} class="job-list-page"{{end}}>
+<nav class="site-nav" aria-label="計算メニュー">
+<a href="/"{{if eq . "新しい計算"}} aria-current="page"{{end}}>新しい計算</a>
+<a href="/jobs"{{if eq . "ジョブ一覧"}} aria-current="page"{{end}}>ジョブ一覧</a>
+</nav>{{end}}
 {{define "upload"}}{{template "head" "新しい計算"}}<h1>新しい計算</h1>
 <form action="/drafts" method="post" enctype="multipart/form-data">
 <input type="hidden" name="csrf" value="{{.CSRF}}">
@@ -59,7 +63,7 @@ body{font:1rem/1.6 system-ui,sans-serif;background:#f5f7f8;color:#152b34;margin:
 {{end}}
 {{if .Job.Scan}}{{template "scan" .Job}}{{end}}
 <p>受付完了。<a href="/jobs/{{.Job.ID}}">状態を更新</a></p>
-<a href="/drafts/{{.Job.DraftID}}">登録した入力を確認</a> · <a href="/">新しい計算</a></main></html>{{end}}
+<a href="/drafts/{{.Job.DraftID}}">登録した入力を確認</a></main></html>{{end}}
 {{define "error"}}{{template "head" "入力・受付エラー"}}<h1>操作を完了できませんでした</h1><p role="alert">{{.Error}}</p><a href="/">ファイルを選択し直す</a></main></html>{{end}}
 {{define "scan"}}<section id="scan" data-job-id="{{.ID}}">
 <h2>緩和Scan</h2>

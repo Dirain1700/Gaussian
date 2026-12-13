@@ -76,3 +76,91 @@ button:disabled {
 .scan-controls [hidden] {
     display: none;
 }
+.site-nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1rem;
+    padding-bottom: 0.6rem;
+    border-bottom: 1px solid #dce5e6;
+}
+.site-nav [aria-current="page"] {
+    font-weight: 700;
+}
+.job-list-page {
+    max-width: 62rem;
+}
+.job-list-tools,
+.job-filter,
+.job-pagination {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.65rem;
+}
+.job-list-tools {
+    justify-content: space-between;
+    margin-bottom: 1rem;
+}
+.job-filter label,
+.job-filter button {
+    margin: 0;
+}
+.job-table-region {
+    overflow-x: auto;
+}
+.job-table {
+    min-width: 38rem;
+}
+.job-table thead {
+    background: #f2f6f6;
+}
+.job-table th,
+.job-table td {
+    padding: 0.7rem;
+    vertical-align: top;
+}
+.job-table th:first-child {
+    width: 38%;
+}
+.job-table time {
+    white-space: nowrap;
+}
+.job-secondary {
+    display: block;
+    margin-top: 0.15rem;
+    color: #4c656d;
+    font-weight: 400;
+}
+.job-state {
+    display: inline-block;
+    padding: 0.1rem 0.5rem;
+    border-radius: 0.3rem;
+    background: #edf1f2;
+    white-space: nowrap;
+    font-size: 0.875rem;
+    font-weight: 600;
+}
+.job-state[data-state="running"] {
+    background: #dceef6;
+    color: #17485e;
+}
+.job-state[data-state="succeeded"] {
+    background: #e2f0e8;
+    color: #235a3e;
+}
+.job-state[data-state="failed"],
+.job-state[data-state="interrupted"] {
+    background: #f7e9df;
+    color: #773a26;
+}
+.job-table progress {
+    display: block;
+    width: 6rem;
+    max-width: 100%;
+    margin-top: 0.25rem;
+    accent-color: #216a68;
+}
+.job-pagination {
+    margin-top: 1rem;
+    justify-content: space-between;
+}

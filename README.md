@@ -50,6 +50,11 @@ curl -F engine=psi4 -F file=@input.gjf http://127.0.0.1:8080/api/v1/drafts
 UUIDの`idempotency_key`を送る。再送時は同じ内容・キーを使う。
 登録後は `GET /api/v1/jobs/{id}` で照会できる。
 
+[ジョブ一覧](http://127.0.0.1:8080/jobs) では、登録済みの計算を新しい順に確認できる。
+状態で絞り込み、入力ファイル名を選ぶと詳細を開ける。Scanには収束済み点数と全点数を表示する。
+JSONでは `GET /api/v1/jobs` を使い、必要に応じて `state=running` などで絞り込む。
+`next_before` が返された場合は、同じ絞り込み条件のまま `before` にその値を渡すと次のページを取得できる。
+
 ## 登録した計算を実行する
 
 Linuxのsystemdユーザーマネージャーとcgroup v2（CPU・memoryコントローラー）、Psi4 1.11の専用Python環境が必要。

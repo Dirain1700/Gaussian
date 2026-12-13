@@ -33,6 +33,7 @@ type Store interface {
 	Get(context.Context, string) (jobs.Draft, error)
 	Submit(context.Context, jobs.Confirmation, string, int) (string, bool, error)
 	Job(context.Context, string) (jobs.Receipt, error)
+	ListJobs(context.Context, string, *string, int) ([]jobs.ListEntry, error)
 	Points(context.Context, string) ([]jobs.ScanPoint, error)
 	Point(context.Context, string, int) (jobs.ScanPoint, error)
 }
@@ -44,12 +45,12 @@ type Server struct {
 	template *template.Template
 }
 
-//go:embed pages.gohtml assets
+//go:embed *.gohtml assets
 var files embed.FS
 
 func New(store Store, limit int64, lifetime time.Duration, settings config.Worker) http.Handler {
-	pages := template.New("pages").Funcs(template.FuncMap{"formatIR": formatIR})
-	s := &Server{settings, store, limit, lifetime, template.Must(pages.ParseFS(files, "pages.gohtml"))}
+	pages := template.New("pages").Funcs(template.FuncMap{"formatIR": formatIR, "jobStage": jobStageLabel, "jobState": jobStateLabel})
+	s := &Server{settings, store, limit, lifetime, template.Must(pages.ParseFS(files, "*.gohtml"))}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", s.home)
 	static, err := fs.Sub(files, "assets")
@@ -77,6 +78,7 @@ func New(store Store, limit int64, lifetime time.Duration, settings config.Worke
 		mux.HandleFunc("POST "+prefix+"/drafts", s.upload)
 		mux.HandleFunc("GET "+prefix+"/drafts/{id}", s.preview)
 		mux.HandleFunc("POST "+prefix+"/jobs", s.submit)
+		mux.HandleFunc("GET "+prefix+"/jobs", s.jobList)
 		mux.HandleFunc("GET "+prefix+"/jobs/{id}", s.job)
 	}
 	origin := http.NewCrossOriginProtection()
@@ -107,6 +109,7 @@ type view struct {
 	MaxBytes  int64
 	Draft     *jobs.Draft
 	Job       *jobs.Receipt
+	Jobs      *jobListView
 	Error     string
 }
 

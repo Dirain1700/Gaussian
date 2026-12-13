@@ -1,0 +1,59 @@
+{{define "job-list"}}{{template "head" "ジョブ一覧"}}
+<h1>ジョブ一覧</h1>
+{{with .Jobs}}
+<div class="job-list-tools">
+  <form method="get" action="/jobs" class="job-filter">
+    <label for="job-state-filter">状態</label>
+    <select name="state" id="job-state-filter">
+      {{range .States}}<option value="{{.}}"{{if eq . $.Jobs.State}} selected{{end}}>{{if .}}{{jobState .}}{{else}}すべて{{end}}</option>{{end}}
+    </select>
+    <button type="submit">絞り込む</button>
+  </form>
+  <a href="{{.Refresh}}">一覧を更新</a>
+</div>
+{{if .Items}}
+<div class="job-table-region" role="region" aria-label="ジョブの一覧表" tabindex="0">
+  <table class="job-table">
+    <thead>
+      <tr>
+        <th scope="col">入力ファイル</th>
+        <th scope="col">計算種別・資源</th>
+        <th scope="col">状態・進捗</th>
+        <th scope="col">登録日時 (UTC)</th>
+      </tr>
+    </thead>
+    <tbody>
+      {{range $job := .Items}}
+      <tr>
+        <th scope="row">
+          <a href="/jobs/{{.ID}}">{{if .Filename}}{{.Filename}}{{else}}{{.ID}}{{end}}</a>
+          {{if and .Title (ne .Title .Filename)}}<small class="job-secondary">{{.Title}}</small>{{end}}
+        </th>
+        <td>
+          {{if .Stage}}{{jobStage .Stage}}{{else}}—{{end}}
+          {{if .Cores}}<small class="job-secondary">{{.Cores}} コア{{if .MemoryMiB}} / {{.MemoryMiB}} MiB{{end}}</small>{{end}}
+        </td>
+        <td>
+          <span class="job-state" data-state="{{.State}}">{{with jobState .State}}{{.}}{{else}}{{$job.State}}{{end}}</span>
+          {{if .ScanTotal}}
+          <small class="job-secondary">{{.ScanCompleted}} / {{.ScanTotal}} 点収束</small>
+          <progress value="{{.ScanCompleted}}" max="{{.ScanTotal}}" aria-label="Scanの収束点数"></progress>
+          {{end}}
+        </td>
+        <td><time datetime="{{.Created.UTC.Format "2006-01-02T15:04:05Z07:00"}}">{{.Created.UTC.Format "2006-01-02 15:04"}}</time></td>
+      </tr>
+      {{end}}
+    </tbody>
+  </table>
+</div>
+{{else}}
+<p>{{if .State}}この状態の{{end}}ジョブはありません。</p>
+{{end}}
+{{if or .Latest .Older}}
+<nav class="job-pagination" aria-label="一覧のページ">
+  {{if .Latest}}<a href="{{.Latest}}">最新のページへ</a>{{end}}
+  {{if .Older}}<a href="{{.Older}}">古いジョブを見る →</a>{{end}}
+</nav>
+{{end}}
+{{end}}
+</main></html>{{end}}
