@@ -63,6 +63,7 @@ curl -F engine=psi4 -F file=@input.gjf http://127.0.0.1:8080/api/v1/drafts
 `draft_id`、`revision`、`conditions_version`、`effective_resources`、`time_limit_hours`、
 UUIDの`idempotency_key`を送る。再送時は同じ内容・キーを使う。
 `effective_resources` は下書きからコピーする。`engine_threads` を省略した旧形式は、`cores` と同じスレッド数を指定したものとして扱う。
+Scanの登録では `scan_hessian_update` に `bfgs`（標準、または省略）か `none`（更新なし）を指定できる。
 登録後は `GET /api/v1/jobs/{id}` で照会できる。
 
 [ジョブ一覧](http://127.0.0.1:8080/jobs) では、登録済みの計算を新しい順に確認できる。
@@ -150,6 +151,9 @@ B3LYPの数値Hessianは登録前に方式を明示する。Gaussian側の解析
 Scanは `Opt=ModRedundant` と単一の `B i j S n Δ`・`A i j k S n Δ`・`D i j k l S n Δ`、
 または種別文字を省いた同等形式を受け付ける。距離はÅ、角度は度、初期点を含め `n+1` 点（最大10000点）。
 共有するジョブの時間・CPU・メモリ枠の中で、指定座標を固定し、直前の収束構造から残りの自由度を最適化する。
+登録画面で選んだヘッセ行列の更新方式は、ジョブの全点に適用され、ジョブ詳細で確認できる。
+「更新しない（NONE）」は最適化の進み方だけを変え、計算手法・基底・拘束座標・収束基準は変更しない。
+未収束点の自動再試行は行わず、登録済みジョブの条件も変更しない。
 `Geom=Connectivity`の接続表は1始まりの原子番号で保存するが、最適化の拘束には変換しない。
 `%chk`はラベル、`%mem`・`%nprocshared`は要求値として表示するだけで、ファイルや資源を割り当てない。
 5D、ScanとFreqの組み合わせ、追加拘束、外部ファイル参照などは受け付けず、別条件に置換しない。

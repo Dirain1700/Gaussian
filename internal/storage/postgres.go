@@ -72,9 +72,11 @@ func (s *Store) Get(ctx context.Context, id string) (jobs.Draft, error) {
 func (s *Store) Job(ctx context.Context, id string) (jobs.Receipt, error) {
 	var receipt jobs.Receipt
 	err := s.pool.QueryRow(ctx, `SELECT j.id::text,j.draft_id::text,j.state,j.created_at,(j.confirmation->>'time_limit_hours')::int,
-        j.run_id::text,j.outcome,d.preview->'conditions'->>'stage',d.preview->'conditions'->'scan'
+        j.run_id::text,j.outcome,d.preview->'conditions'->>'stage',d.preview->'conditions'->'scan',
+        COALESCE(j.confirmation->>'scan_hessian_update','')
         FROM gaussian_jobs j JOIN gaussian_drafts d ON d.id=j.draft_id WHERE j.id=$1`, id).Scan(
-		&receipt.ID, &receipt.DraftID, &receipt.State, &receipt.Created, &receipt.Hours, &receipt.RunID, &receipt.Outcome, &receipt.Stage, &receipt.Scan)
+		&receipt.ID, &receipt.DraftID, &receipt.State, &receipt.Created, &receipt.Hours, &receipt.RunID, &receipt.Outcome,
+		&receipt.Stage, &receipt.Scan, &receipt.ScanHessianUpdate)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return receipt, jobs.ErrMissing
 	}
@@ -94,6 +96,9 @@ func (s *Store) Submit(ctx context.Context, c jobs.Confirmation, policy string, 
 		return "", false, jobs.ErrMissing
 	}
 	if err != nil {
+		return "", false, err
+	}
+	if err := c.NormalizeScanHessianUpdate(d.Input.Stage); err != nil {
 		return "", false, err
 	}
 	// A replay is resolved before checking expiration or a later policy revision.
@@ -120,7 +125,7 @@ func (s *Store) Submit(ctx context.Context, c jobs.Confirmation, policy string, 
 		c.Resources != d.Resources.WithDefaultThreads() || c.Hours < 1 || c.Hours > maxHours {
 		return "", false, jobs.ErrConflict
 	}
-	raw, err := d.Calculation()
+	raw, err := d.Calculation(c.ScanHessianUpdate)
 	if err != nil {
 		return "", false, err
 	}

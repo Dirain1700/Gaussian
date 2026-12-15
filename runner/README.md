@@ -115,6 +115,8 @@ calculation.json に `task`（`freq`・`opt_freq`・`scan`）と、以下を追�
 
 - Freq系：`frequency_derivative`（HFは `analytic_hessian`、B3LYPは `gradient_finite_difference`）。Psi4の微分次数を固定し、実行時に変更しない。
 - Scan：`scan`（`kind`、1始まりの `atoms`、初期値 `start`、増分数 `steps`、刻み `step`）。
+  任意の `scan_hessian_update` は `bfgs`（標準、または省略）か `none`（更新なし）。
+  この値は条件ハッシュに含まれ、段階要求で上書きできない。省略時は登録済みのv2 Scanと同じ挙動。
 
 v2段階要求は `schema_version: 2`、段階 `opt`・`freq`・`scan_point`、
 `geometry`（Opt後のFreqとScan第2点以降に直前の収束構造、それ以外はnull）、

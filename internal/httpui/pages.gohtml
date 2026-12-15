@@ -38,6 +38,14 @@ body{font:1rem/1.6 system-ui,sans-serif;background:#f5f7f8;color:#152b34;margin:
 <input type="hidden" name="conditions_version" value="{{.Policy}}"><input type="hidden" name="cores" value="{{.Resources.Cores}}">
 <input type="hidden" name="engine_threads" value="{{.Resources.Threads}}">
 <input type="hidden" name="job_memory_mib" value="{{.Resources.MemoryMiB}}"><input type="hidden" name="engine_memory_mib" value="{{.Resources.InternalMiB}}">
+{{if .Input.Scan}}
+<label for="scan-hessian-update">ヘッセ行列の更新方式</label>
+<select name="scan_hessian_update" id="scan-hessian-update" aria-describedby="scan-hessian-hint">
+<option value="bfgs">標準（BFGS）</option>
+<option value="none">更新しない（NONE）</option>
+</select>
+<p id="scan-hessian-hint">選んだ方式をScanの全点に適用します。収束基準は変わりません。</p>
+{{end}}
 <label for="hours">実行時間上限（時間）</label><input name="time_limit_hours" id="hours" type="number" min="1" max="{{$.MaxHours}}" value="{{.Hours}}" required>
 <p>登録したジョブはワーカーが順番に実行します。</p><button>この条件で登録</button></form>
 {{else}}<p>条件が更新されました。ファイルを再選択してください。</p>{{end}}{{end}}
@@ -68,6 +76,7 @@ body{font:1rem/1.6 system-ui,sans-serif;background:#f5f7f8;color:#152b34;margin:
 {{define "error"}}{{template "head" "入力・受付エラー"}}<h1>操作を完了できませんでした</h1><p role="alert">{{.Error}}</p><a href="/">ファイルを選択し直す</a></main></html>{{end}}
 {{define "scan"}}<section id="scan" data-job-id="{{.ID}}">
 <h2>緩和Scan</h2>
+<p>ヘッセ行列の更新方式：{{if eq .ScanHessianUpdate "none"}}更新しない（NONE）{{else}}標準（BFGS）{{end}}</p>
 <p id="scan-status" role="status"></p>
 <div class="scan-controls">
 <label>エネルギー単位 <select id="scan-unit"><option value="kj_mol">kJ/mol</option><option value="kcal_mol">kcal/mol</option></select></label>

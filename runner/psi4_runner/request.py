@@ -71,6 +71,7 @@ class Request:
     derivative: str | None = None
     point: ScanPoint | None = None
     export: bool = True
+    scan_hessian_update: str | None = None
 
     @classmethod
     def read(cls, request_path: Path, calculation_path: Path):
@@ -96,6 +97,7 @@ class Request:
                 "charge", "multiplicity", "units", "atoms")
         stage = req["stage"]
         derivative = None
+        scan_hessian_update = None
         if schema == 1:
             fields(calc, *base)
             valid = (stage in ("opt", "single_point")
@@ -104,6 +106,11 @@ class Request:
         else:
             task = calc.get("task") if isinstance(calc, dict) else None
             if task == "scan":
+                if "scan_hessian_update" in calc:
+                    base += ("scan_hessian_update",)
+                    scan_hessian_update = calc["scan_hessian_update"]
+                    if scan_hessian_update not in ("bfgs", "none"):
+                        raise ValueError("unsupported Scan Hessian update")
                 fields(calc, *base, "task", "scan")
                 valid = stage == "scan_point" and calc["method"] == "B3LYP" and calc["basis"] in ("6-31G", "6-31G(d)")
                 allowed = ("H", "C", "Cl")
@@ -141,7 +148,7 @@ class Request:
             elif req["point_index"] is not None:
                 raise ValueError("unexpected point index")
         return cls(schema, req["job_id"], req["run_id"], stage, digest, calc["profile"],
-                   calc["method"], calc["basis"], atoms, derivative, point, export)
+                   calc["method"], calc["basis"], atoms, derivative, point, export, scan_hessian_update)
 
     def identity(self):
         return {"schema_version": self.schema, "job_id": self.job_id, "run_id": self.run_id,

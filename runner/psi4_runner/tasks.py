@@ -35,6 +35,8 @@ def compute(req, output, threads, memory_mib):
             atoms = seed(atoms, req.point)
             constraint = {"B": "distance", "A": "bend", "D": "dihedral"}[req.point.kind]
             psi4.set_options({f"optking__frozen_{constraint}": " ".join(map(str, req.point.atoms))})
+            if req.scan_hessian_update is not None:
+                psi4.set_options({"optking__hess_update": req.scan_hessian_update})
         # Only validated element symbols and numbers enter the molecule (not executable input).
         rows = [f"{el} {x:.17g} {y:.17g} {z:.17g}" for el, (x, y, z) in atoms]
         molecule = psi4.geometry("\n".join(["0 1", *rows, "units angstrom", "symmetry c1",

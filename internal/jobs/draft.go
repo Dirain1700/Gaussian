@@ -13,9 +13,10 @@ import (
 )
 
 var (
-	ErrMissing  = errors.New("not found")
-	ErrExpired  = errors.New("draft expired")
-	ErrConflict = errors.New("confirmed conditions or idempotency key do not match")
+	ErrMissing           = errors.New("not found")
+	ErrExpired           = errors.New("draft expired")
+	ErrConflict          = errors.New("confirmed conditions or idempotency key do not match")
+	ErrScanHessianUpdate = errors.New("invalid Scan Hessian update")
 )
 
 var uuidPattern = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
@@ -80,6 +81,33 @@ type Confirmation struct {
 	Resources Resources `json:"effective_resources"`
 	Hours     int       `json:"time_limit_hours"`
 	Key       string    `json:"idempotency_key"`
+
+	ScanHessianUpdate ScanHessianUpdate `json:"scan_hessian_update,omitempty"`
+}
+
+type ScanHessianUpdate string
+
+const (
+	ScanHessianBFGS ScanHessianUpdate = "bfgs"
+	ScanHessianNone ScanHessianUpdate = "none"
+)
+
+// An omitted value and an explicit BFGS choice describe the same registration.
+func (c *Confirmation) NormalizeScanHessianUpdate(stage string) error {
+	switch c.ScanHessianUpdate {
+	case "":
+		return nil
+	case ScanHessianBFGS:
+		if stage == "scan" {
+			c.ScanHessianUpdate = ""
+			return nil
+		}
+	case ScanHessianNone:
+		if stage == "scan" {
+			return nil
+		}
+	}
+	return ErrScanHessianUpdate
 }
 
 type Calculation struct {
@@ -96,15 +124,18 @@ type Calculation struct {
 	Task         string       `json:"task,omitempty"`
 	Derivative   string       `json:"frequency_derivative,omitempty"`
 	Scan         *input.Scan  `json:"scan,omitempty"`
+
+	ScanHessianUpdate ScanHessianUpdate `json:"scan_hessian_update,omitempty"`
 }
 
 // Calculation encodes the exact, immutable bytes hashed at submission.
-func (d Draft) Calculation() ([]byte, error) {
+func (d Draft) Calculation(update ScanHessianUpdate) ([]byte, error) {
 	c := Calculation{Engine: d.Engine, Version: d.Version, Profile: d.Profile, Method: d.Input.Method,
 		Basis: d.Input.Basis, Angular: d.Input.Angular, Units: d.Input.Units, Charge: d.Input.Charge,
 		Multiplicity: d.Input.Multiplicity, Atoms: d.Input.Atoms}
 	if c.Profile == StagedProfile {
 		c.Task, c.Derivative, c.Scan = d.Input.Stage, d.Derivative, d.Input.Scan
+		c.ScanHessianUpdate = update
 	}
 	return json.Marshal(c)
 }
@@ -119,6 +150,8 @@ type Receipt struct {
 	Stage   string      `json:"stage,omitempty"`
 	Scan    *input.Scan `json:"scan,omitempty"`
 	Created time.Time   `json:"created_at"`
+
+	ScanHessianUpdate ScanHessianUpdate `json:"scan_hessian_update,omitempty"`
 }
 
 func (r Resources) Valid() bool {

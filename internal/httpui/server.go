@@ -188,6 +188,8 @@ func (s *Server) storeError(w http.ResponseWriter, r *http.Request, err error) {
 		s.reject(w, r, 410, "expired", errors.New("下書きの期限が切れました。ファイルを再選択してください"))
 	case errors.Is(err, jobs.ErrConflict):
 		s.reject(w, r, 409, "conflict", errors.New("確認条件が一致しません。下書きを開き直してください"))
+	case errors.Is(err, jobs.ErrScanHessianUpdate):
+		s.reject(w, r, 422, "scan_hessian_update", errors.New("ヘッセ行列の更新方式はScanでのみ指定できます。標準（BFGS）か更新なし（NONE）を選んでください"))
 	default:
 		s.reject(w, r, 503, "storage_unavailable", errors.New("保存結果を確認できません。しばらくしてから同じ操作を再試行してください"))
 	}
@@ -350,7 +352,7 @@ func (s *Server) submit(w http.ResponseWriter, r *http.Request) {
 		f := r.PostForm
 		allowed := map[string]bool{"csrf": true, "draft_id": true, "conditions_version": true,
 			"idempotency_key": true, "revision": true, "cores": true, "engine_threads": true,
-			"job_memory_mib": true, "engine_memory_mib": true, "time_limit_hours": true}
+			"job_memory_mib": true, "engine_memory_mib": true, "time_limit_hours": true, "scan_hessian_update": true}
 		for key, values := range f {
 			if !allowed[key] || len(values) != 1 {
 				s.reject(w, r, 400, "form", errors.New("登録フォームに未知または重複した項目があります"))
@@ -364,6 +366,7 @@ func (s *Server) submit(w http.ResponseWriter, r *http.Request) {
 		c.DraftID = f.Get("draft_id")
 		c.Policy = f.Get("conditions_version")
 		c.Key = f.Get("idempotency_key")
+		c.ScanHessianUpdate = jobs.ScanHessianUpdate(f.Get("scan_hessian_update"))
 		numbers := map[string]*int{"revision": &c.Revision, "cores": &c.Resources.Cores, "job_memory_mib": &c.Resources.MemoryMiB, "engine_memory_mib": &c.Resources.InternalMiB, "time_limit_hours": &c.Hours}
 		if f.Has("engine_threads") {
 			numbers["engine_threads"] = &c.Resources.EngineThreads

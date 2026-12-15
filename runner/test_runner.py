@@ -22,13 +22,15 @@ class BoundaryTests(unittest.TestCase):
                          charge=0, multiplicity=1,
                          atoms=[dict(element="H", xyz=[0, 0, z]) for z in (0, 0.74)])
 
-    def request(self):
+    def request(self, **stage):
         raw = json.dumps(self.calc).encode()
         calc = self.root / "calculation.json"
         req = self.root / "request.json"
         calc.write_bytes(raw)
-        req.write_text(json.dumps(dict(schema_version=1, job_id="job", run_id="run", stage="opt",
-                                       calculation_sha256=hashlib.sha256(raw).hexdigest())))
+        payload = dict(schema_version=1, job_id="job", run_id="run", stage="opt",
+                       calculation_sha256=hashlib.sha256(raw).hexdigest())
+        payload.update(stage)
+        req.write_text(json.dumps(payload))
         return req, calc
 
     def test_engine_must_match_without_fallback(self):
@@ -62,6 +64,22 @@ class BoundaryTests(unittest.TestCase):
                     Request.read(*self.request())
                 finally:
                     self.calc = original
+
+    def test_scan_hessian_update_is_allowlisted_and_optional(self):
+        self.calc.update(profile="closed-shell-cartesian-direct-v2", task="scan",
+                         scan=dict(kind="B", atoms=[1, 2], start=0.74, steps=1, step=0.01))
+        stage = dict(schema_version=2, stage="scan_point", point_index=0,
+                     geometry=None, export=True)
+        self.assertIsNone(Request.read(*self.request(**stage)).scan_hessian_update)
+        for choice in ("bfgs", "none"):
+            with self.subTest(choice=choice):
+                self.calc["scan_hessian_update"] = choice
+                self.assertEqual(Request.read(*self.request(**stage)).scan_hessian_update, choice)
+        for invalid in ("powell", None):
+            with self.subTest(invalid=invalid):
+                self.calc["scan_hessian_update"] = invalid
+                with self.assertRaisesRegex(ValueError, "unsupported Scan Hessian update"):
+                    Request.read(*self.request(**stage))
 
     def test_fchk_failure_does_not_discard_wavefunction(self):
         wfn = Mock()
