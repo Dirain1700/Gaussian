@@ -93,7 +93,8 @@ VPSへ事前ビルドしたバイナリを配置する場合も、`runner_root` 
 .runtime/psi4/bin/python -m runner.psi4_runner request.json calculation.json stage-output
 ```
 
-v1の calculation.json の書式例（座標はÅ）。v1は従来の中性閉殻・C/H・Cartesian 6D・固定RKSプロファイル。
+v1の calculation.json の書式例（座標はÅ）。v1は中性閉殻・Cartesian 6D・固定RKSプロファイル。
+単一点はC/H、単独のOptはC/H/N/Sを受け付ける。
 
 ```json
 {

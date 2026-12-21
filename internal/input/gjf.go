@@ -288,6 +288,10 @@ func (p *parser) geometry(d *Draft) error {
 		atom := Atom{Element: strings.ToUpper(fields[0])}
 		switch atom.Element {
 		case "H", "C":
+		case "N", "S":
+			if d.Stage != "opt" {
+				return p.fail("nitrogen and sulfur are only supported for standalone Opt")
+			}
 		case "O":
 			if d.Stage != "freq" && d.Stage != "opt_freq" {
 				return p.fail("oxygen is only supported for Freq and Opt+Freq")
@@ -326,8 +330,12 @@ func atomicNumber(element string) int {
 		return 1
 	case "C":
 		return 6
+	case "N":
+		return 7
 	case "O":
 		return 8
+	case "S":
+		return 16
 	case "Cl":
 		return 17
 	default:
@@ -340,12 +348,12 @@ func BasisFunctions(element, basis string) int {
 	switch element {
 	case "H":
 		return 2
-	case "C", "O":
+	case "C", "N", "O":
 		if basis == "6-31G" {
 			return 9
 		}
 		return 15
-	case "Cl":
+	case "S", "Cl":
 		if basis == "6-31G" {
 			return 13
 		}

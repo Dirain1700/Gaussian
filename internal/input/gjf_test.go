@@ -44,7 +44,7 @@ func TestRejectGJF(t *testing.T) {
 		{"charge", strings.Replace(hydrogen, "0 1\n", "1 1\n", 1), "line 5:"},
 		{"infinite", strings.Replace(hydrogen, ".74", "1e999", 1), "line 7:"},
 		{"hex float", strings.Replace(hydrogen, ".74", "0x1p0", 1), "line 7:"},
-		{"element", strings.Replace(hydrogen, "H 0", "N 0", 1), "line 6:"},
+		{"element", strings.Replace(hydrogen, "H 0", "F 0", 1), "line 6: unsupported element"},
 		{"odd electrons", strings.TrimSuffix(hydrogen, "H 0 0 .74\n"), "electron count"},
 		{"extra section", hydrogen + "\nD 1 2 3 4 S 10 5\n", "line 9:"},
 		{"missing bonds", strings.Replace(hydrogen, "opt", "opt geom=connectivity", 1), "connectivity"},
@@ -59,6 +59,35 @@ func TestRejectGJF(t *testing.T) {
 				t.Fatalf("got %v, %v; wanted rejection containing %q", d, err, tc.want)
 			}
 		})
+	}
+}
+
+func TestNitrogenAndSulfurForStandaloneOpt(t *testing.T) {
+	const header = " B3LYP/6-31G(d)\n\nTest\n\n0 1\n"
+	d, err := ParseGJF([]byte("# Opt" + header + "n 0 0 0\ns 0 0 1.6\nH 1 0 0\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d.Stage != "opt" || d.Atoms[0].Element != "N" || d.Atoms[1].Element != "S" {
+		t.Fatalf("unexpected Opt draft: %+v", d)
+	}
+	for _, tc := range []struct {
+		element string
+		want    int
+	}{{"N", 15}, {"S", 19}} {
+		if got := BasisFunctions(tc.element, d.Basis); got != tc.want {
+			t.Errorf("%s basis functions = %d, want %d", tc.element, got, tc.want)
+		}
+		geometry := tc.element + " 0 0 0\n" + tc.element + " 0 0 1.6\n"
+		for _, task := range []string{"SP", "Freq", "Opt Freq", "Opt=ModRedundant"} {
+			raw := "# " + task + header + geometry
+			if task == "Opt=ModRedundant" {
+				raw += "\nB 1 2 S 1 .1\n"
+			}
+			if _, err := ParseGJF([]byte(raw)); err == nil || !strings.Contains(err.Error(), "only supported for standalone Opt") {
+				t.Errorf("%s with %s: wanted element rejection, got %v", task, tc.element, err)
+			}
+		}
 	}
 }
 

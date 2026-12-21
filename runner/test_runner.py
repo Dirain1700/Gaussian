@@ -44,6 +44,21 @@ class BoundaryTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "sha256 mismatch"):
             Request.read(req, calc)
 
+    def test_nitrogen_and_sulfur_are_only_allowed_for_standalone_opt(self):
+        legacy = self.calc.copy()
+        for element in ("N", "S"):
+            with self.subTest(element=element):
+                self.calc = dict(legacy, atoms=[dict(atom, element=element) for atom in legacy["atoms"]])
+                self.assertEqual([el for el, _ in Request.read(*self.request()).atoms], [element, element])
+                with self.assertRaisesRegex(ValueError, "unsupported element"):
+                    Request.read(*self.request(stage="single_point"))
+
+                self.calc.update(profile="closed-shell-cartesian-direct-v2", task="opt_freq",
+                                 frequency_derivative="gradient_finite_difference")
+                with self.assertRaisesRegex(ValueError, "unsupported element"):
+                    Request.read(*self.request(schema_version=2, stage="opt", geometry=None,
+                                               point_index=None, export=True))
+
     def test_cpu_quota_is_checked_against_budget(self):
         (self.root / "memory.max").write_text(str(1024**3))
         (self.root / "memory.swap.max").write_text("0")

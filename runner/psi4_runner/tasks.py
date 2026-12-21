@@ -52,7 +52,7 @@ def compute(req, output, threads, memory_mib):
         else:
             energy, wfn = psi4.energy(method, molecule=molecule, return_wfn=True)
         basis = wfn.basisset()
-        counts = {"H": 2, "C": 9, "O": 9, "Cl": 13}
+        counts = {"H": 2, "C": 9, "N": 9, "O": 9, "S": 13, "Cl": 13}
         expected = sum(counts[el] + (6 if el != "H" and req.basis == "6-31G(d)" else 0)
                        for el, _ in req.atoms)
         if basis.has_puream() or basis.nbf() != expected or not math.isfinite(energy):

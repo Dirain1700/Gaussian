@@ -142,7 +142,8 @@ Cartesian座標（Å）、気相で、手法・基底は明示が必要。
 
 | 計算        | 対応する手法・基底                                                    | 元素                   |
 | ----------- | --------------------------------------------------------------------- | ---------------------- |
-| 単一点・Opt | B3LYP/6-31G(d)、Cartesian 6D                                          | C/H                    |
+| 単一点      | B3LYP/6-31G(d)、Cartesian 6D                                          | C/H                    |
+| Opt単独     | B3LYP/6-31G(d)、Cartesian 6D                                          | C/H/N/S                |
 | Freq        | HF/6-31G(d)（解析Hessian）、B3LYP/6-31G(d)（解析勾配の有限差分）      | C/H/O、B3LYPではClも可 |
 | Opt+Freq    | B3LYP/6-31G(d)、Cartesian 6D。Opt収束後に解析勾配の有限差分によるFreq | C/H/O/Cl               |
 | 緩和Scan    | B3LYP/6-31G または B3LYP/6-31G(d)、Cartesian                          | C/H/Cl                 |

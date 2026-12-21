@@ -11,7 +11,7 @@ ENGINE = "psi4"
 VERSION = "1.11"
 LEGACY = "rks-b3lyp-6d-direct-v1"
 STAGED = "closed-shell-cartesian-direct-v2"
-ELECTRONS = {"H": 1, "C": 6, "O": 8, "Cl": 17}
+ELECTRONS = {"H": 1, "C": 6, "N": 7, "O": 8, "S": 16, "Cl": 17}
 
 
 def fields(obj, *names):
@@ -102,7 +102,7 @@ class Request:
             fields(calc, *base)
             valid = (stage in ("opt", "single_point")
                      and (calc["profile"], calc["method"], calc["basis"]) == (LEGACY, "B3LYP", "6-31G(d)"))
-            allowed = ("H", "C")
+            allowed = ("H", "C", "N", "S") if stage == "opt" else ("H", "C")
         else:
             task = calc.get("task") if isinstance(calc, dict) else None
             if task == "scan":
@@ -120,7 +120,7 @@ class Request:
                 valid = (calc["basis"] == "6-31G(d)" and calc["frequency_derivative"] == derivative
                          and ((task == "freq" and stage == "freq" and calc["method"] in ("HF", "B3LYP"))
                               or (task == "opt_freq" and stage in ("opt", "freq") and calc["method"] == "B3LYP")))
-                allowed = ("H", "C", "O") if calc["method"] == "HF" else tuple(ELECTRONS)
+                allowed = ("H", "C", "O") if calc["method"] == "HF" else ("H", "C", "O", "Cl")
             valid = valid and calc["profile"] == STAGED
         if calc["engine"] != ENGINE:
             raise ValueError(f"job selected {calc['engine']!r}; this runner only executes psi4")
