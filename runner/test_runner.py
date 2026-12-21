@@ -44,7 +44,7 @@ class BoundaryTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "sha256 mismatch"):
             Request.read(req, calc)
 
-    def test_nitrogen_and_sulfur_are_only_allowed_for_standalone_opt(self):
+    def test_nitrogen_and_sulfur_in_legacy_requests(self):
         legacy = self.calc.copy()
         for element in ("N", "S"):
             with self.subTest(element=element):
@@ -53,11 +53,29 @@ class BoundaryTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "unsupported element"):
                     Request.read(*self.request(stage="single_point"))
 
-                self.calc.update(profile="closed-shell-cartesian-direct-v2", task="opt_freq",
-                                 frequency_derivative="gradient_finite_difference")
+    def test_nitrogen_and_sulfur_in_staged_requests(self):
+        atoms = [dict(element=el, xyz=[i, 0, 0]) for i, el in enumerate(("N", "S", "H"))]
+        self.calc.update(profile="closed-shell-cartesian-direct-v2", atoms=atoms)
+        request = dict(schema_version=2, point_index=None)
+        for method, derivative, task, stage, geometry, export in (
+                ("HF", "analytic_hessian", "freq", "freq", None, True),
+                ("B3LYP", "gradient_finite_difference", "freq", "freq", None, True),
+                ("B3LYP", "gradient_finite_difference", "opt_freq", "opt", None, True),
+                ("B3LYP", "gradient_finite_difference", "opt_freq", "freq", atoms, False)):
+            with self.subTest(method=method, task=task, stage=stage):
+                self.calc.update(method=method, task=task, frequency_derivative=derivative)
+                parsed = Request.read(*self.request(**request, stage=stage, geometry=geometry, export=export))
+                self.assertEqual([el for el, _ in parsed.atoms], ["N", "S", "H"])
+                self.assertEqual(parsed.derivative, derivative)
+
+        del self.calc["frequency_derivative"]
+        self.calc.update(task="scan", scan=dict(kind="B", atoms=[1, 2], start=1, steps=1, step=0.1))
+        for element in ("N", "S"):
+            with self.subTest(scan_element=element):
+                self.calc["atoms"] = [dict(element=element, xyz=[i, 0, 0]) for i in range(2)]
                 with self.assertRaisesRegex(ValueError, "unsupported element"):
-                    Request.read(*self.request(schema_version=2, stage="opt", geometry=None,
-                                               point_index=None, export=True))
+                    Request.read(*self.request(schema_version=2, stage="scan_point", geometry=None,
+                                               point_index=0, export=True))
 
     def test_cpu_quota_is_checked_against_budget(self):
         (self.root / "memory.max").write_text(str(1024**3))
@@ -106,3 +124,10 @@ class BoundaryTests(unittest.TestCase):
         self.assertEqual(npy["sha256"], hashlib.sha256(b"wavefunction").hexdigest())
         self.assertEqual(fchk["status"], "failed")
         self.assertFalse((self.root / "final.fchk").exists())
+
+    def test_missing_orbitals_do_not_call_the_wavefunction_writer(self):
+        psi4 = Mock()
+        artifacts = export_wavefunction(psi4, None, self.root)
+        self.assertEqual({a["kind"]: a["status"] for a in artifacts}, {"npy": "failed", "fchk": "failed"})
+        psi4.fchk.assert_not_called()
+        self.assertEqual(list(self.root.iterdir()), [])

@@ -140,15 +140,17 @@ GJF
 成功時は標準出力に確認用JSONを返す。ジョブ登録や計算は行わない。対応範囲は中性閉殻一重項、
 Cartesian座標（Å）、気相で、手法・基底は明示が必要。
 
-| 計算        | 対応する手法・基底                                                    | 元素                   |
-| ----------- | --------------------------------------------------------------------- | ---------------------- |
-| 単一点      | B3LYP/6-31G(d)、Cartesian 6D                                          | C/H                    |
-| Opt単独     | B3LYP/6-31G(d)、Cartesian 6D                                          | C/H/N/S                |
-| Freq        | HF/6-31G(d)（解析Hessian）、B3LYP/6-31G(d)（解析勾配の有限差分）      | C/H/O、B3LYPではClも可 |
-| Opt+Freq    | B3LYP/6-31G(d)、Cartesian 6D。Opt収束後に解析勾配の有限差分によるFreq | C/H/O/Cl               |
-| 緩和Scan    | B3LYP/6-31G または B3LYP/6-31G(d)、Cartesian                          | C/H/Cl                 |
+| 計算     | 対応する手法・基底                                                    | 元素                       |
+| -------- | --------------------------------------------------------------------- | -------------------------- |
+| 単一点   | B3LYP/6-31G(d)、Cartesian 6D                                          | C/H                        |
+| Opt単独  | B3LYP/6-31G(d)、Cartesian 6D                                          | C/H/N/S                    |
+| Freq     | HF/6-31G(d)（解析Hessian）、B3LYP/6-31G(d)（解析勾配の有限差分）      | C/H/N/O/S、B3LYPではClも可 |
+| Opt+Freq | B3LYP/6-31G(d)、Cartesian 6D。Opt収束後に解析勾配の有限差分によるFreq | C/H/N/O/S/Cl               |
+| 緩和Scan | B3LYP/6-31G または B3LYP/6-31G(d)、Cartesian                          | C/H/Cl                     |
 
 B3LYPの数値Hessianは登録前に方式を明示する。Gaussian側の解析Hessianと同じ計算方式ではない。
+B3LYPのFreq単独は振動解析結果を保存するが、収束軌道を取得できないためFCHK・NPYは出力しない。
+Opt+Freqでは収束したOptの波動関数から出力する。
 Scanは `Opt=ModRedundant` と単一の `B i j S n Δ`・`A i j k S n Δ`・`D i j k l S n Δ`、
 または種別文字を省いた同等形式を受け付ける。距離はÅ、角度は度、初期点を含め `n+1` 点（最大10000点）。
 共有するジョブの時間・CPU・メモリ枠の中で、指定座標を固定し、直前の収束構造から残りの自由度を最適化する。

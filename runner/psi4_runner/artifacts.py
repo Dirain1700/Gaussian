@@ -19,8 +19,12 @@ def write_json(path, value):
 
 
 def export_wavefunction(psi4, wfn, directory: Path):
+    kinds = ("npy", "fchk")
+    if wfn is None:
+        return [{"kind": kind, "status": "failed", "error": "no converged orbitals available for export"}
+                for kind in kinds]
     entries = []
-    for kind in ("npy", "fchk"):
+    for kind in kinds:
         path = directory / f"final.{kind}"
         temp = directory / f".pending.{kind}"
         try:

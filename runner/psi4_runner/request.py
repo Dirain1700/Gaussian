@@ -120,7 +120,9 @@ class Request:
                 valid = (calc["basis"] == "6-31G(d)" and calc["frequency_derivative"] == derivative
                          and ((task == "freq" and stage == "freq" and calc["method"] in ("HF", "B3LYP"))
                               or (task == "opt_freq" and stage in ("opt", "freq") and calc["method"] == "B3LYP")))
-                allowed = ("H", "C", "O") if calc["method"] == "HF" else ("H", "C", "O", "Cl")
+                allowed = ("H", "C", "N", "O", "S")
+                if calc["method"] == "B3LYP":
+                    allowed += ("Cl",)
             valid = valid and calc["profile"] == STAGED
         if calc["engine"] != ENGINE:
             raise ValueError(f"job selected {calc['engine']!r}; this runner only executes psi4")

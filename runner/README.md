@@ -115,6 +115,7 @@ v1の `stage` は `opt` または `single_point`。v2の `closed-shell-cartesian
 calculation.json に `task`（`freq`・`opt_freq`・`scan`）と、以下を追加する。
 
 - Freq系：`frequency_derivative`（HFは `analytic_hessian`、B3LYPは `gradient_finite_difference`）。Psi4の微分次数を固定し、実行時に変更しない。
+  FreqはC/H/N/O/Sと、B3LYPではClも受け付ける。B3LYPのOpt+Freqは両段階でC/H/N/O/S/Clを受け付ける。
 - Scan：`scan`（`kind`、1始まりの `atoms`、初期値 `start`、増分数 `steps`、刻み `step`）。
   任意の `scan_hessian_update` は `bfgs`（標準、または省略）か `none`（更新なし）。
   この値は条件ハッシュに含まれ、段階要求で上書きできない。省略時は登録済みのv2 Scanと同じ挙動。
@@ -132,3 +133,4 @@ Psi4起動前にcgroupのCPU・メモリ・スワップ制限を検査する。�
 - 計算失敗は終了コード1。書込可能なら result.json に理由を残す。
 - 正常に計算した場合は manifest.json の後に result.json を公開する。版、ID、段階、エンジン、条件ハッシュを照合して読む。構造は原子順のÅ、電子エネルギーはHartree。Psi4ネイティブログは psi4.out。
 - FCHKとNPYはその計算の波動関数から生成する。個別の出力失敗はmanifestに残し、計算の収束とは区別する。終了コード0だけで出力が揃ったとは判断しない。途中終了・書込不能で終端結果がなければ未確認と扱い、自動再投入しない。
+  Psi4 1.11の有限差分Freqが返す波動関数には収束軌道がないため、その段階では書き出さない。Freq単独では両形式の未出力理由をmanifestに記録し、Opt+Freqの出力にはOptの波動関数を使用する。

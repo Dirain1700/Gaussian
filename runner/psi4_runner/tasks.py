@@ -74,6 +74,9 @@ def compute(req, output, threads, memory_mib):
             result["target"] = req.point.target
         if req.stage == "freq":
             result["frequency"] = frequency_data(psi4, wfn, req.derivative)
+            if req.derivative == "gradient_finite_difference":
+                # Psi4's finite-difference result has derivatives but no converged orbitals.
+                wfn = None
         return result, export_wavefunction(psi4, wfn, output) if req.export else []
     finally:
         psi4.core.clean()

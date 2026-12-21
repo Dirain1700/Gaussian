@@ -62,29 +62,31 @@ func TestRejectGJF(t *testing.T) {
 	}
 }
 
-func TestNitrogenAndSulfurForStandaloneOpt(t *testing.T) {
-	const header = " B3LYP/6-31G(d)\n\nTest\n\n0 1\n"
-	d, err := ParseGJF([]byte("# Opt" + header + "n 0 0 0\ns 0 0 1.6\nH 1 0 0\n"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if d.Stage != "opt" || d.Atoms[0].Element != "N" || d.Atoms[1].Element != "S" {
-		t.Fatalf("unexpected Opt draft: %+v", d)
+func TestNitrogenAndSulfurTasks(t *testing.T) {
+	const header = "/6-31G(d)\n\nTest\n\n0 1\n"
+	for _, tc := range []struct{ route, stage string }{
+		{"Opt B3LYP", "opt"}, {"Freq HF", "freq"},
+		{"Freq B3LYP", "freq"}, {"Opt Freq B3LYP", "opt_freq"},
+	} {
+		d, err := ParseGJF([]byte("# " + tc.route + header + "n 0 0 0\ns 0 0 1.6\nH 1 0 0\n"))
+		if err != nil || d.Stage != tc.stage || d.Atoms[0].Element != "N" || d.Atoms[1].Element != "S" {
+			t.Fatalf("%s: %+v, %v", tc.route, d, err)
+		}
 	}
 	for _, tc := range []struct {
 		element string
 		want    int
 	}{{"N", 15}, {"S", 19}} {
-		if got := BasisFunctions(tc.element, d.Basis); got != tc.want {
+		if got := BasisFunctions(tc.element, "6-31G(d)"); got != tc.want {
 			t.Errorf("%s basis functions = %d, want %d", tc.element, got, tc.want)
 		}
 		geometry := tc.element + " 0 0 0\n" + tc.element + " 0 0 1.6\n"
-		for _, task := range []string{"SP", "Freq", "Opt Freq", "Opt=ModRedundant"} {
-			raw := "# " + task + header + geometry
+		for _, task := range []string{"SP", "Opt=ModRedundant"} {
+			raw := "# " + task + " B3LYP" + header + geometry
 			if task == "Opt=ModRedundant" {
 				raw += "\nB 1 2 S 1 .1\n"
 			}
-			if _, err := ParseGJF([]byte(raw)); err == nil || !strings.Contains(err.Error(), "only supported for standalone Opt") {
+			if _, err := ParseGJF([]byte(raw)); err == nil || !strings.Contains(err.Error(), "only supported for Opt, Freq and Opt+Freq") {
 				t.Errorf("%s with %s: wanted element rejection, got %v", task, tc.element, err)
 			}
 		}
