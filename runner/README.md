@@ -117,6 +117,7 @@ calculation.json に `task`（`freq`・`opt_freq`・`scan`）と、以下を追�
 - Freq系：`frequency_derivative`（HFは `analytic_hessian`、B3LYPは `gradient_finite_difference`）。Psi4の微分次数を固定し、実行時に変更しない。
   FreqはC/H/N/O/Sと、B3LYPではClも受け付ける。B3LYPのOpt+Freqは両段階でC/H/N/O/S/Clを受け付ける。
 - Scan：`scan`（`kind`、1始まりの `atoms`、初期値 `start`、増分数 `steps`、刻み `step`）。
+  B3LYPの6-31Gと6-31G(d)でC/H/N/O/S/Clを受け付ける。
   任意の `scan_hessian_update` は `bfgs`（標準、または省略）か `none`（更新なし）。
   この値は条件ハッシュに含まれ、段階要求で上書きできない。省略時は登録済みのv2 Scanと同じ挙動。
 

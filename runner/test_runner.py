@@ -68,14 +68,19 @@ class BoundaryTests(unittest.TestCase):
                 self.assertEqual([el for el, _ in parsed.atoms], ["N", "S", "H"])
                 self.assertEqual(parsed.derivative, derivative)
 
-        del self.calc["frequency_derivative"]
-        self.calc.update(task="scan", scan=dict(kind="B", atoms=[1, 2], start=1, steps=1, step=0.1))
-        for element in ("N", "S"):
-            with self.subTest(scan_element=element):
-                self.calc["atoms"] = [dict(element=element, xyz=[i, 0, 0]) for i in range(2)]
-                with self.assertRaisesRegex(ValueError, "unsupported element"):
-                    Request.read(*self.request(schema_version=2, stage="scan_point", geometry=None,
-                                               point_index=0, export=True))
+    def test_scan_accepts_nitrogen_oxygen_and_sulfur_at_each_point(self):
+        elements = ["N", "O", "S", "H"]
+        atoms = [dict(element=el, xyz=[i, 0, 0]) for i, el in enumerate(elements)]
+        self.calc.update(profile="closed-shell-cartesian-direct-v2", task="scan", atoms=atoms,
+                         scan=dict(kind="B", atoms=[1, 2], start=1, steps=1, step=0.1))
+        for basis in ("6-31G", "6-31G(d)"):
+            self.calc["basis"] = basis
+            for index, geometry in ((0, None), (1, atoms)):
+                with self.subTest(basis=basis, point=index):
+                    parsed = Request.read(*self.request(schema_version=2, stage="scan_point",
+                                                        point_index=index, geometry=geometry, export=True))
+                    self.assertEqual([el for el, _ in parsed.atoms], elements)
+                    self.assertEqual(parsed.point.index, index)
 
     def test_cpu_quota_is_checked_against_budget(self):
         (self.root / "memory.max").write_text(str(1024**3))

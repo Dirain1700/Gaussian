@@ -289,12 +289,12 @@ func (p *parser) geometry(d *Draft) error {
 		switch atom.Element {
 		case "H", "C":
 		case "N", "S":
-			if d.Stage != "opt" && d.Stage != "freq" && d.Stage != "opt_freq" {
-				return p.fail("nitrogen and sulfur are only supported for Opt, Freq and Opt+Freq")
+			if d.Stage != "opt" && d.Stage != "freq" && d.Stage != "opt_freq" && d.Stage != "scan" {
+				return p.fail("nitrogen and sulfur are only supported for Opt, Freq, Opt+Freq and Scan")
 			}
 		case "O":
-			if d.Stage != "freq" && d.Stage != "opt_freq" {
-				return p.fail("oxygen is only supported for Freq and Opt+Freq")
+			if d.Stage != "freq" && d.Stage != "opt_freq" && d.Stage != "scan" {
+				return p.fail("oxygen is only supported for Freq, Opt+Freq and Scan")
 			}
 		case "CL":
 			if d.Method != "B3LYP" || (d.Stage != "freq" && d.Stage != "opt_freq" && d.Stage != "scan") {

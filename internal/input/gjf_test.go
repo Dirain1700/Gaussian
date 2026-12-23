@@ -81,13 +81,22 @@ func TestNitrogenAndSulfurTasks(t *testing.T) {
 			t.Errorf("%s basis functions = %d, want %d", tc.element, got, tc.want)
 		}
 		geometry := tc.element + " 0 0 0\n" + tc.element + " 0 0 1.6\n"
-		for _, task := range []string{"SP", "Opt=ModRedundant"} {
-			raw := "# " + task + " B3LYP" + header + geometry
-			if task == "Opt=ModRedundant" {
-				raw += "\nB 1 2 S 1 .1\n"
-			}
-			if _, err := ParseGJF([]byte(raw)); err == nil || !strings.Contains(err.Error(), "only supported for Opt, Freq and Opt+Freq") {
-				t.Errorf("%s with %s: wanted element rejection, got %v", task, tc.element, err)
+		if _, err := ParseGJF([]byte("# SP B3LYP" + header + geometry)); err == nil || !strings.Contains(err.Error(), "nitrogen and sulfur are only supported") {
+			t.Errorf("SP with %s: wanted element rejection, got %v", tc.element, err)
+		}
+	}
+}
+
+func TestScanAcceptsNitrogenOxygenAndSulfur(t *testing.T) {
+	const geometry = "\n\nTest Scan\n\n0 1\nn 0 0 0\no 0 0 1.4\ns 1.6 0 0\nH 0 1 0\n\nB 1 2 S 1 .02\n"
+	for _, basis := range []string{"6-31G", "6-31G(d)"} {
+		d, err := ParseGJF([]byte("# Opt=ModRedundant B3LYP/" + basis + geometry))
+		if err != nil || d.Stage != "scan" || d.Basis != basis || d.Scan == nil || len(d.Atoms) != 4 {
+			t.Fatalf("%s: %+v, %v", basis, d, err)
+		}
+		for i, element := range []string{"N", "O", "S", "H"} {
+			if d.Atoms[i].Element != element {
+				t.Errorf("%s: atom %d = %s, want %s", basis, i+1, d.Atoms[i].Element, element)
 			}
 		}
 	}

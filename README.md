@@ -146,7 +146,7 @@ Cartesian座標（Å）、気相で、手法・基底は明示が必要。
 | Opt単独  | B3LYP/6-31G(d)、Cartesian 6D                                          | C/H/N/S                    |
 | Freq     | HF/6-31G(d)（解析Hessian）、B3LYP/6-31G(d)（解析勾配の有限差分）      | C/H/N/O/S、B3LYPではClも可 |
 | Opt+Freq | B3LYP/6-31G(d)、Cartesian 6D。Opt収束後に解析勾配の有限差分によるFreq | C/H/N/O/S/Cl               |
-| 緩和Scan | B3LYP/6-31G または B3LYP/6-31G(d)、Cartesian                          | C/H/Cl                     |
+| 緩和Scan | B3LYP/6-31G または B3LYP/6-31G(d)、Cartesian                          | C/H/N/O/S/Cl               |
 
 B3LYPの数値Hessianは登録前に方式を明示する。Gaussian側の解析Hessianと同じ計算方式ではない。
 B3LYPのFreq単独は振動解析結果を保存するが、収束軌道を取得できないためFCHK・NPYは出力しない。

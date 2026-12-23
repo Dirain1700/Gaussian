@@ -113,7 +113,7 @@ class Request:
                         raise ValueError("unsupported Scan Hessian update")
                 fields(calc, *base, "task", "scan")
                 valid = stage == "scan_point" and calc["method"] == "B3LYP" and calc["basis"] in ("6-31G", "6-31G(d)")
-                allowed = ("H", "C", "Cl")
+                allowed = ("H", "C", "N", "O", "S", "Cl")
             else:
                 fields(calc, *base, "task", "frequency_derivative")
                 derivative = "analytic_hessian" if calc["method"] == "HF" else "gradient_finite_difference"
