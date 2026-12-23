@@ -89,6 +89,7 @@ button:disabled {
 .job-list-page {
     max-width: 62rem;
 }
+.job-actions,
 .job-list-tools,
 .job-filter,
 .job-pagination {
@@ -96,6 +97,13 @@ button:disabled {
     align-items: center;
     flex-wrap: wrap;
     gap: 0.65rem;
+}
+.job-actions {
+    margin: 1rem 0;
+}
+.job-cancel {
+    margin: 0;
+    background: #8c3426;
 }
 .job-list-tools {
     justify-content: space-between;
@@ -149,7 +157,8 @@ button:disabled {
     color: #235a3e;
 }
 .job-state[data-state="failed"],
-.job-state[data-state="interrupted"] {
+.job-state[data-state="interrupted"],
+.job-state[data-state="cancelling"] {
     background: #f7e9df;
     color: #773a26;
 }

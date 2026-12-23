@@ -23,7 +23,8 @@ type Queue interface {
 	Next(context.Context, string, jobs.Resources) (jobs.Work, bool, error)
 	RecordPoint(context.Context, jobs.Work, jobs.ScanPoint) error
 	RecordOutcome(context.Context, jobs.Work, jobs.Outcome) error
-	Finish(context.Context, jobs.Work, jobs.Outcome) error
+	CancelRequested(context.Context, jobs.Work) (bool, error)
+	Finish(context.Context, jobs.Work, jobs.Outcome) (string, error)
 }
 
 func Run(ctx context.Context, q Queue, c config.Worker, once bool) error {
@@ -86,67 +87,109 @@ func process(ctx context.Context, q Queue, c config.Worker, w jobs.Work, resume 
 	}
 	badCalculation := failed("保存した計算条件の完全性を確認できません")
 	if !resume && !valid {
-		return q.Finish(ctx, w, badCalculation)
+		_, err := q.Finish(ctx, w, badCalculation)
+		return err
 	}
-	tick := time.NewTicker(2 * time.Second)
-	defer tick.Stop()
+	var launching <-chan struct{}
 	if !resume {
 		log.Printf("starting job %s (run %s)", w.ID, w.RunID)
-		done := make(chan error, 1)
-		go func() { done <- launch(ctx, c, w, dir, unit) }()
-	launching:
-		for {
-			select {
-			case <-ctx.Done():
-				return ctx.Err()
-			case err := <-done:
-				if err != nil {
-					log.Printf("job %s: %v", w.ID, err)
-				}
-				break launching
-			case <-tick.C:
-				if err := progress.publish(ctx, q); err != nil {
-					log.Printf("job %s: publish progress: %v", w.ID, err)
-				}
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			if err := launch(ctx, c, w, dir, unit); err != nil && ctx.Err() == nil {
+				log.Printf("job %s: %v", w.ID, err)
 			}
-		}
+		}()
+		launching = done
 	}
-	// Loss of the launcher or its D-Bus connection is not proof that the unit stopped.
-	for {
-		out, err := exec.CommandContext(ctx, "systemctl", "--user", "show", "-p", "ActiveState", "--value", unit).Output()
-		if err != nil {
-			return fmt.Errorf("cannot inspect %s: %w", unit, err)
-		}
-		state := strings.TrimSpace(string(out))
-		if state == "inactive" || state == "failed" {
-			break
-		}
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-tick.C:
-			if valid {
-				if err := progress.publish(ctx, q); err != nil {
-					return err
-				}
-			}
-		}
-	}
-	if !valid {
-		return q.Finish(ctx, w, badCalculation)
-	}
-	if err := progress.publish(ctx, q); err != nil {
+	if err := progress.waitForUnit(ctx, q, unit, launching, valid); err != nil {
 		return err
 	}
-	outcome := progress.outcome()
-	if err := q.Finish(ctx, w, outcome); err != nil {
+	outcome := badCalculation
+	if valid {
+		if err := progress.publish(ctx, q); err != nil {
+			return err
+		}
+		outcome = progress.outcome()
+	}
+	state, err := q.Finish(ctx, w, outcome)
+	if err != nil {
 		return err
 	} // durable files allow a retry without a new calculation
-	log.Printf("job %s: %s", w.ID, outcome.State)
-	if outcome.State != "succeeded" {
+	log.Printf("job %s: %s", w.ID, state)
+	if state != "succeeded" && state != "cancelled" {
 		return fmt.Errorf("job %s: %s", w.ID, outcome.Message)
 	}
 	return nil
+}
+
+func (p *runProgress) waitForUnit(ctx context.Context, q Queue, unit string, launching <-chan struct{}, valid bool) error {
+	tick := time.NewTicker(2 * time.Second)
+	defer tick.Stop()
+	stopping := false
+	for {
+		// A missing unit is not terminal while systemd-run might still start it.
+		// Once the launcher exits, check the unit itself, not the client's exit code.
+		if launching == nil {
+			active, err := unitActive(ctx, unit)
+			if err != nil {
+				return err
+			}
+			if !active {
+				return nil
+			}
+		}
+		select {
+		case <-ctx.Done():
+			if launching != nil {
+				<-launching // reap the context-cancelled client before releasing the worker lock
+			}
+			return ctx.Err()
+		case <-launching:
+			launching = nil
+		case <-tick.C:
+			if !stopping {
+				requested, err := q.CancelRequested(ctx, p.work)
+				if err != nil {
+					log.Printf("job %s: read cancellation: %v", p.work.ID, err)
+				}
+				stopping = requested
+			}
+			if stopping {
+				if err := stopUnit(ctx, unit); err != nil {
+					log.Printf("job %s: stop unit: %v", p.work.ID, err)
+				}
+			} else if valid {
+				if err := p.publish(ctx, q); err != nil {
+					log.Printf("job %s: publish progress: %v", p.work.ID, err)
+				}
+			}
+		}
+	}
+}
+
+func unitActive(ctx context.Context, unit string) (bool, error) {
+	out, err := exec.CommandContext(ctx, "systemctl", "--user", "show", "-p", "ActiveState", "--value", unit).Output()
+	if err != nil {
+		return false, fmt.Errorf("cannot inspect %s: %w", unit, err)
+	}
+	switch strings.TrimSpace(string(out)) {
+	case "inactive", "failed":
+		return false, nil
+	case "":
+		return false, fmt.Errorf("cannot determine state of %s", unit)
+	default:
+		return true, nil
+	}
+}
+
+func stopUnit(ctx context.Context, unit string) error {
+	active, err := unitActive(ctx, unit)
+	if err != nil || !active {
+		return err
+	}
+	// systemd stops the whole cgroup, including an in-flight Psi4 child.
+	return exec.CommandContext(ctx, "systemctl", "--user", "stop", unit).Run()
 }
 
 func launch(ctx context.Context, c config.Worker, w jobs.Work, dir, unit string) error {

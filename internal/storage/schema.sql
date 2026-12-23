@@ -29,7 +29,9 @@ ALTER TABLE gaussian_jobs ADD COLUMN IF NOT EXISTS execution_owner text;
 ALTER TABLE gaussian_jobs ADD COLUMN IF NOT EXISTS started_at timestamptz;
 ALTER TABLE gaussian_jobs ADD COLUMN IF NOT EXISTS finished_at timestamptz;
 ALTER TABLE gaussian_jobs ADD COLUMN IF NOT EXISTS outcome jsonb;
-CREATE UNIQUE INDEX IF NOT EXISTS gaussian_single_running ON gaussian_jobs(state) WHERE state='running';
+CREATE UNIQUE INDEX IF NOT EXISTS gaussian_single_active ON gaussian_jobs ((true))
+    WHERE state IN ('running','cancelling');
+DROP INDEX IF EXISTS gaussian_single_running;
 CREATE INDEX IF NOT EXISTS gaussian_fifo ON gaussian_jobs(created_at,id) WHERE state='queued';
 
 CREATE TABLE IF NOT EXISTS gaussian_scan_points (

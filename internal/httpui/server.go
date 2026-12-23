@@ -33,6 +33,7 @@ type Store interface {
 	Get(context.Context, string) (jobs.Draft, error)
 	Submit(context.Context, jobs.Confirmation, string, int) (string, bool, error)
 	Job(context.Context, string) (jobs.Receipt, error)
+	Cancel(context.Context, string) (string, error)
 	ListJobs(context.Context, string, *string, int) ([]jobs.ListEntry, error)
 	Points(context.Context, string) ([]jobs.ScanPoint, error)
 	Point(context.Context, string, int) (jobs.ScanPoint, error)
@@ -80,6 +81,7 @@ func New(store Store, limit int64, lifetime time.Duration, settings config.Worke
 		mux.HandleFunc("POST "+prefix+"/jobs", s.submit)
 		mux.HandleFunc("GET "+prefix+"/jobs", s.jobList)
 		mux.HandleFunc("GET "+prefix+"/jobs/{id}", s.job)
+		mux.HandleFunc("POST "+prefix+"/jobs/{id}/cancel", s.cancelJob)
 	}
 	origin := http.NewCrossOriginProtection()
 	origin.SetDenyHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -415,5 +417,42 @@ func (s *Server) job(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 200, j)
 		return
 	}
-	s.render(w, 200, "job", view{Job: &j})
+	v := view{Job: &j}
+	if j.State == "queued" || j.State == "running" {
+		v.CSRF = csrf(w, r)
+	}
+	s.render(w, 200, "job", v)
+}
+
+func (s *Server) cancelJob(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if !jobs.ValidID(id) {
+		s.storeError(w, r, jobs.ErrMissing)
+		return
+	}
+	if !api(r) {
+		r.Body = http.MaxBytesReader(w, r.Body, 4096)
+		if err := r.ParseForm(); err != nil {
+			s.reject(w, r, http.StatusBadRequest, "form", err)
+			return
+		}
+		if !validToken(r, r.PostForm.Get("csrf")) {
+			s.reject(w, r, http.StatusForbidden, "csrf", errors.New("ジョブ詳細を開き直してください"))
+			return
+		}
+	}
+	state, err := s.store.Cancel(r.Context(), id)
+	if err != nil {
+		s.storeError(w, r, err)
+		return
+	}
+	if api(r) {
+		status := http.StatusOK
+		if state == "cancelling" {
+			status = http.StatusAccepted
+		}
+		writeJSON(w, status, map[string]string{"job_id": id, "state": state})
+		return
+	}
+	http.Redirect(w, r, "/jobs/"+id, http.StatusSeeOther)
 }

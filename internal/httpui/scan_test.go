@@ -27,6 +27,13 @@ func TestScanRelativeEnergiesAndCSVKeepMissingData(t *testing.T) {
 	if !strings.Contains(w.Body.String(), "2,0.76,,,,interrupted,point,0,-1") {
 		t.Fatal(w.Body.String())
 	}
+	snapshot.State = "cancelled"
+	w = httptest.NewRecorder()
+	writeScanCSV(w, snapshot)
+	if !strings.Contains(w.Body.String(), "2,0.76,,,,cancelled,point,0,-1") ||
+		!strings.Contains(w.Body.String(), "0,0.74,0.74,-1,0,converged,point,0,-1") {
+		t.Fatal(w.Body.String())
+	}
 	r = httptest.NewRequest("GET", "/?reference_mode=point&reference_point_index=2", nil)
 	if _, err := scanEnergies(r, job, points); err == nil {
 		t.Fatal("accepted a missing reference point")

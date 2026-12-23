@@ -6,6 +6,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 
@@ -106,5 +107,67 @@ func TestDuplicateRegistrationFieldRejected(t *testing.T) {
 	New(nil, 128, 0, config.Worker{}).ServeHTTP(w, r)
 	if w.Code != http.StatusBadRequest {
 		t.Fatalf("duplicate field reached registration: %d %s", w.Code, w.Body.String())
+	}
+}
+
+type cancellationStore struct {
+	resultStore
+	requestedID string
+}
+
+func (s *cancellationStore) Cancel(_ context.Context, id string) (string, error) {
+	s.requestedID = id
+	switch s.job.State {
+	case "queued":
+		s.job.State = "cancelled"
+	case "running":
+		s.job.State = "cancelling"
+	}
+	return s.job.State, nil
+}
+
+func TestCancelJobFromDetail(t *testing.T) {
+	const id = "00000000-0000-4000-8000-000000000001"
+	jobURL := "/jobs/" + id
+	target := jobURL + "/cancel"
+	for _, tc := range []struct{ before, after, label string }{
+		{"queued", "cancelled", "中止済み"},
+		{"running", "cancelling", "中止処理中"},
+	} {
+		t.Run(tc.before, func(t *testing.T) {
+			store := &cancellationStore{resultStore: resultStore{job: jobs.Receipt{ID: id, State: tc.before}}}
+			handler := New(store, 128, 0, config.Worker{})
+			page := httptest.NewRecorder()
+			handler.ServeHTTP(page, httptest.NewRequest(http.MethodGet, jobURL, nil))
+			cookies := page.Result().Cookies()
+			if page.Code != http.StatusOK || len(cookies) != 1 ||
+				!strings.Contains(page.Body.String(), `action="`+target+`" method="post"`) ||
+				!strings.Contains(page.Body.String(), `name="csrf" value="`+cookies[0].Value+`"`) {
+				t.Fatalf("missing cancellation form: %d %s", page.Code, page.Body)
+			}
+
+			post := func(token string) *httptest.ResponseRecorder {
+				form := url.Values{"csrf": {token}}
+				req := httptest.NewRequest(http.MethodPost, target, strings.NewReader(form.Encode()))
+				req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+				req.AddCookie(cookies[0])
+				w := httptest.NewRecorder()
+				handler.ServeHTTP(w, req)
+				return w
+			}
+			if w := post("invalid"); w.Code != http.StatusForbidden || store.requestedID != "" {
+				t.Fatalf("unverified cancellation reached store: %d", w.Code)
+			}
+			w := post(cookies[0].Value)
+			if w.Code != http.StatusSeeOther || w.Header().Get("Location") != jobURL ||
+				store.requestedID != id || store.job.State != tc.after {
+				t.Fatalf("cancellation not accepted: %d %s", w.Code, w.Body)
+			}
+			page = httptest.NewRecorder()
+			handler.ServeHTTP(page, httptest.NewRequest(http.MethodGet, jobURL, nil))
+			if !strings.Contains(page.Body.String(), tc.label) || strings.Contains(page.Body.String(), target) {
+				t.Fatalf("unexpected cancellation status: %s", page.Body)
+			}
+		})
 	}
 }

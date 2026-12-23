@@ -116,10 +116,12 @@ class ScanPage {
             const hadPoints = Boolean(this.controller.data?.points.length);
             const scan = await this.controller.refresh();
             if (!scan || generation !== this.refreshGeneration) return;
-            continuePolling = scan.state === "queued" || scan.state === "running";
+            continuePolling = scan.state === "queued" || scan.state === "running" || scan.state === "cancelling";
             const state = {
                 queued: "待機中",
                 running: "計算中",
+                cancelling: "中止処理中",
+                cancelled: "中止済み",
                 succeeded: "完了",
                 failed: "失敗",
                 interrupted: "中断",

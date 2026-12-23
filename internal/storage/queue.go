@@ -21,15 +21,15 @@ func (s *Store) Next(ctx context.Context, owner string, budget jobs.Resources) (
 	}
 	var state string
 	err = tx.QueryRow(ctx, `SELECT j.id::text,j.state,coalesce(j.run_id::text,''),coalesce(j.execution_owner,''),j.calculation,j.calculation_sha256,j.confirmation,d.preview->'conditions'->>'stage'
- FROM gaussian_jobs j JOIN gaussian_drafts d ON d.id=j.draft_id WHERE j.state IN ('running','queued')
- ORDER BY (j.state='running') DESC,j.created_at,j.id LIMIT 1 FOR UPDATE OF j`).Scan(&w.ID, &state, &w.RunID, &w.Owner, &w.Calculation, &w.Hash, &w.Confirmation, &w.Stage)
+ FROM gaussian_jobs j JOIN gaussian_drafts d ON d.id=j.draft_id WHERE j.state IN ('running','cancelling','queued')
+ ORDER BY (j.state IN ('running','cancelling')) DESC,j.created_at,j.id LIMIT 1 FOR UPDATE OF j`).Scan(&w.ID, &state, &w.RunID, &w.Owner, &w.Calculation, &w.Hash, &w.Confirmation, &w.Stage)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return w, false, nil
 	}
 	if err != nil {
 		return w, false, err
 	}
-	resume = state == "running"
+	resume = state != "queued"
 	if resume && w.Owner != owner {
 		return jobs.Work{}, false, errors.New("active run belongs to another worker directory or host")
 	}
@@ -46,16 +46,50 @@ func (s *Store) Next(ctx context.Context, owner string, budget jobs.Resources) (
 	}
 	return w, resume, tx.Commit(ctx)
 }
-func (s *Store) Finish(ctx context.Context, w jobs.Work, out jobs.Outcome) error {
-	tag, err := s.pool.Exec(ctx, `UPDATE gaussian_jobs SET state=$3,finished_at=now(),outcome=$4 WHERE id=$1 AND run_id=$2 AND state='running'`, w.ID, w.RunID, out.State, out)
-	if err == nil && tag.RowsAffected() != 1 {
-		return errors.New("run no longer owns job")
+
+// Cancel releases a queued job immediately. A claimed job keeps the worker
+// slot until the supervisor has confirmed that its unit stopped.
+func (s *Store) Cancel(ctx context.Context, id string) (string, error) {
+	var state string
+	err := s.pool.QueryRow(ctx, `UPDATE gaussian_jobs SET
+        state=CASE WHEN state='queued' THEN 'cancelled' ELSE 'cancelling' END,
+        finished_at=CASE WHEN state='queued' THEN now() ELSE finished_at END
+        WHERE id=$1 AND state IN ('queued','running') RETURNING state`, id).Scan(&state)
+	if errors.Is(err, pgx.ErrNoRows) {
+		err = s.pool.QueryRow(ctx, `SELECT state FROM gaussian_jobs WHERE id=$1`, id).Scan(&state)
+		if errors.Is(err, pgx.ErrNoRows) {
+			err = jobs.ErrMissing
+		}
 	}
-	return err
+	return state, err
+}
+
+func (s *Store) CancelRequested(ctx context.Context, w jobs.Work) (bool, error) {
+	var requested bool
+	err := s.pool.QueryRow(ctx, `SELECT state='cancelling' FROM gaussian_jobs
+        WHERE id=$1 AND run_id=$2 AND state IN ('running','cancelling')`, w.ID, w.RunID).Scan(&requested)
+	return requested, err
+}
+
+// Finish resolves a concurrent cancellation in the same write that publishes
+// the result, keeping any verified energy, structure and wavefunction metadata.
+func (s *Store) Finish(ctx context.Context, w jobs.Work, out jobs.Outcome) (string, error) {
+	var state string
+	err := s.pool.QueryRow(ctx, `UPDATE gaussian_jobs SET finished_at=now(),
+        state=CASE WHEN state='cancelling' THEN 'cancelled' ELSE $3 END,
+        outcome=CASE WHEN state='cancelling'
+            THEN $4::jsonb || '{"state":"cancelled","message":"計算を中止しました。"}'::jsonb
+            ELSE $4::jsonb END
+        WHERE id=$1 AND run_id=$2 AND state IN ('running','cancelling')
+        RETURNING state`, w.ID, w.RunID, out.State, out).Scan(&state)
+	if errors.Is(err, pgx.ErrNoRows) {
+		err = errors.New("run no longer owns job")
+	}
+	return state, err
 }
 
 func (s *Store) RecordOutcome(ctx context.Context, w jobs.Work, out jobs.Outcome) error {
-	tag, err := s.pool.Exec(ctx, `UPDATE gaussian_jobs SET outcome=$3 WHERE id=$1 AND run_id=$2 AND state='running'`, w.ID, w.RunID, out)
+	tag, err := s.pool.Exec(ctx, `UPDATE gaussian_jobs SET outcome=$3 WHERE id=$1 AND run_id=$2 AND state IN ('running','cancelling')`, w.ID, w.RunID, out)
 	if err == nil && tag.RowsAffected() != 1 {
 		return errors.New("run no longer owns job")
 	}
@@ -64,7 +98,7 @@ func (s *Store) RecordOutcome(ctx context.Context, w jobs.Work, out jobs.Outcome
 
 func (s *Store) RecordPoint(ctx context.Context, w jobs.Work, p jobs.ScanPoint) error {
 	_, err := s.pool.Exec(ctx, `INSERT INTO gaussian_scan_points(job_id,point_index,target,actual,energy_eh,atoms)
-        SELECT id,$3,$4,$5,$6,$7 FROM gaussian_jobs WHERE id=$1 AND run_id=$2 AND state='running'
+        SELECT id,$3,$4,$5,$6,$7 FROM gaussian_jobs WHERE id=$1 AND run_id=$2 AND state IN ('running','cancelling')
         ON CONFLICT (job_id,point_index) DO NOTHING`, w.ID, w.RunID, p.Index, p.Target, p.Actual, p.Energy, p.Atoms)
 	return err
 }

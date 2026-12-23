@@ -24,7 +24,7 @@ type jobListResponse struct {
 func (s *Server) jobList(w http.ResponseWriter, r *http.Request) {
 	query := r.URL.Query()
 	page := jobListView{
-		States: []string{"", "queued", "running", "succeeded", "failed", "interrupted"},
+		States: []string{"", "queued", "running", "cancelling", "cancelled", "succeeded", "failed", "interrupted"},
 		State:  query.Get("state"),
 	}
 	if page.State != "" && jobStateLabel(page.State) == "" {
@@ -82,6 +82,10 @@ func jobStateLabel(state string) string {
 		return "待機中"
 	case "running":
 		return "計算中"
+	case "cancelling":
+		return "中止処理中"
+	case "cancelled":
+		return "中止済み"
 	case "succeeded":
 		return "計算完了"
 	case "failed":

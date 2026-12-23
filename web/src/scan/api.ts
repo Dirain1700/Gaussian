@@ -11,7 +11,7 @@ export interface Point {
 }
 
 export interface Scan {
-    state: "queued" | "running" | "succeeded" | "failed" | "interrupted";
+    state: "queued" | "running" | "cancelling" | "cancelled" | "succeeded" | "failed" | "interrupted";
     coordinate_unit: "angstrom" | "degree";
     energy_unit: Unit;
     reference_energy_eh: number | null;
@@ -57,6 +57,8 @@ export class ScanApi {
         if (
             (state !== "queued" &&
                 state !== "running" &&
+                state !== "cancelling" &&
+                state !== "cancelled" &&
                 state !== "succeeded" &&
                 state !== "failed" &&
                 state !== "interrupted") ||

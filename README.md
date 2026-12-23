@@ -51,7 +51,8 @@ Goは`POSTGRES_HOST`（既定127.0.0.1）の公開ポートへ接続し、コン
 認証・TLSは内蔵しないので、リモートから使う場合は設計どおりアクセスを限定する。
 DDLは`migrate`だけが実行する。権限を分ける環境では、専用DBのDDLロールでマイグレーション後、
 実行ロールに接続・スキーマUSAGE、`gaussian_drafts`のSELECT/INSERT/UPDATE/DELETE、
-`gaussian_jobs`・`gaussian_submissions`のSELECT/INSERT、`gaussian_scan_points`のSELECTを許可する。
+`gaussian_jobs`のSELECT/INSERTと中止用のUPDATE（`state`、`finished_at`）、
+`gaussian_submissions`のSELECT/INSERT、`gaussian_scan_points`のSELECTを許可する。
 
 JSON APIで検証する例：
 
@@ -85,6 +86,10 @@ DBだけがCompose内で動き、Webとワーカーはホストで動く。既�
 
 `worker -once` は1件だけ処理する（空なら終了）。常駐モードは次の登録を待つ。
 ジョブ詳細で「状態を更新」を押すと、状態、電子エネルギー（Hartree）、波動関数出力状態を確認できる。
+「ジョブを中止」は待機中または計算中のジョブに表示される。待機中ならその場で取り消し、計算中なら
+ワーカーが停止を確認するまで「中止処理中」と表示する。保存済みの結果（Scanの収束点など）は残る。
+APIで中止するには `POST /api/v1/jobs/{id}/cancel` を使う（本文不要）。停止待ちは202、それ以外は200で
+現在の状態を返す。完了済みのジョブは変更しない。
 Freqでは波数・取得可能なIR強度・熱化学値を表示し、虚振動を負の波数で区別する。
 Opt後にFreqが失敗しても、Optの収束構造と出力は保持する。
 Scanは計算中から収束済み点を順に表示し、グラフ・スライダーから選択した点を3Dで確認できる。

@@ -51,8 +51,17 @@ body{font:1rem/1.6 system-ui,sans-serif;background:#f5f7f8;color:#152b34;margin:
 {{else}}<p>条件が更新されました。ファイルを再選択してください。</p>{{end}}{{end}}
 <p><a href="/">別のファイルを選択</a></p></main></html>{{end}}
 {{define "job"}}{{template "head" "ジョブ詳細"}}<h1>ジョブ詳細</h1>
-<dl><dt>ジョブID</dt><dd>{{.Job.ID}}</dd><dt>状態</dt><dd>{{if eq .Job.State "queued"}}待機中{{else if eq .Job.State "running"}}計算中{{else if eq .Job.State "succeeded"}}計算完了{{else if eq .Job.State "failed"}}失敗{{else if eq .Job.State "interrupted"}}終了結果を確認できません{{else}}{{.Job.State}}{{end}}</dd><dt>登録した実行時間上限</dt><dd>{{.Job.Hours}} 時間</dd></dl>
+<dl><dt>ジョブID</dt><dd>{{.Job.ID}}</dd><dt>状態</dt><dd>{{if eq .Job.State "interrupted"}}終了結果を確認できません{{else}}{{with jobState .Job.State}}{{.}}{{else}}{{.Job.State}}{{end}}{{end}}</dd><dt>登録した実行時間上限</dt><dd>{{.Job.Hours}} 時間</dd></dl>
 {{if .Job.Stage}}<p>計算種別：{{.Job.Stage}}</p>{{end}}
+<div class="job-actions">
+<a href="/jobs/{{.Job.ID}}">状態を更新</a>
+{{if .CSRF}}
+<form action="/jobs/{{.Job.ID}}/cancel" method="post">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<button class="job-cancel" type="submit">ジョブを中止</button>
+</form>
+{{end}}
+</div>
 {{if and (eq .Job.Stage "opt_freq") (eq .Job.State "running") .Job.Outcome}}<p>Optは収束しました。続いてFreqを計算しています。</p>{{end}}
 {{with .Job.Outcome}}{{with .Energy}}<p>電子エネルギー：{{.}} Hartree</p>{{end}}{{with .Export}}<p>波動関数出力：{{.}}</p>{{end}}{{with .Message}}<p>{{.}}</p>{{end}}
 {{with .Frequency}}
@@ -71,7 +80,6 @@ body{font:1rem/1.6 system-ui,sans-serif;background:#f5f7f8;color:#152b34;margin:
 {{end}}</pre></details>{{end}}
 {{end}}
 {{if .Job.Scan}}{{template "scan" .Job}}{{end}}
-<p>受付完了。<a href="/jobs/{{.Job.ID}}">状態を更新</a></p>
 <a href="/drafts/{{.Job.DraftID}}">登録した入力を確認</a></main></html>{{end}}
 {{define "error"}}{{template "head" "入力・受付エラー"}}<h1>操作を完了できませんでした</h1><p role="alert">{{.Error}}</p><a href="/">ファイルを選択し直す</a></main></html>{{end}}
 {{define "scan"}}<section id="scan" data-job-id="{{.ID}}">

@@ -136,6 +136,8 @@ func writeScanCSV(w http.ResponseWriter, data scanSnapshot) {
 			if p.Relative != nil {
 				row[4] = number(*p.Relative)
 			}
+		} else if data.State == "cancelled" {
+			row[5] = "cancelled"
 		} else if data.State == "failed" || data.State == "interrupted" {
 			row[5] = "not_run"
 			if i == len(data.Points) {
